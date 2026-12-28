@@ -1,0 +1,8 @@
+/artifacts/
+/work/
+/logs/
+**/bin/
+**/obj/
+**/__pycache__/
+**/.build/
+/mods/Encyclopedia/dist/

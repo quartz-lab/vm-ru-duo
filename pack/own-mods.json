@@ -1,0 +1,82 @@
+[
+  {
+    "id": "VM-Encyclopedia",
+    "name": "VM-Encyclopedia",
+    "version": "0.9.2"
+  },
+  {
+    "id": "WasteBurner",
+    "name": "Мусоросжигатель",
+    "version": "1.0.0"
+  },
+  {
+    "id": "PotionKeys",
+    "name": "Клавиши зелий",
+    "version": "1.0.0"
+  },
+  {
+    "id": "WeaponSets",
+    "name": "Комплекты оружия",
+    "version": "1.0.0"
+  },
+  {
+    "id": "Bedroll",
+    "name": "Спальный мешок",
+    "version": "1.0.0"
+  },
+  {
+    "id": "BackpackRows",
+    "name": "Рюкзак в инвентаре",
+    "version": "1.0.0"
+  },
+  {
+    "id": "Accessories",
+    "name": "Аксессуары",
+    "version": "1.0.0"
+  },
+  {
+    "id": "Hermes",
+    "name": "Наколенники Гермеса",
+    "version": "1.0.0"
+  },
+  {
+    "id": "Talismans",
+    "name": "Талисманы богов",
+    "version": "1.0.0"
+  },
+  {
+    "id": "CursedAccessories",
+    "name": "Проклятые аксессуары",
+    "version": "1.0.0"
+  },
+  {
+    "id": "CombinedAccessories",
+    "name": "Объединение аксессуаров",
+    "version": "1.0.0"
+  },
+  {
+    "id": "Reforge",
+    "name": "Перековка",
+    "version": "1.0.0"
+  },
+  {
+    "id": "RavenForm",
+    "name": "Облик ворона",
+    "version": "1.0.0"
+  },
+  {
+    "id": "WeakSpots",
+    "name": "Слабые места",
+    "version": "1.0.0"
+  },
+  {
+    "id": "WorldEvents",
+    "name": "Глобальные события",
+    "version": "1.0.0"
+  },
+  {
+    "id": "EnemyBanners",
+    "name": "Знамёна противников",
+    "version": "1.0.0"
+  }
+]

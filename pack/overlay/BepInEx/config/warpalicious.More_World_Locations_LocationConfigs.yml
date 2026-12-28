@@ -1,0 +1,238 @@
+# More World Locations AIO - Location Quantity Configuration
+# Quantity = number of this location the game will attempt to place during world generation
+# Set to 0 to disable a location
+
+version: 1
+
+Meadows:
+  MWL_DeerShrine1: 8
+  MWL_DeerShrine2: 8
+  MWL_MaypoleHut1: 8
+  MWL_MeadowsBarn1: 5
+  MWL_MeadowsFarm1: 8
+  MWL_MeadowsHouse2: 15
+  MWL_MeadowsLighthouse1: 8
+  MWL_MeadowsRuin1: 5
+  MWL_MeadowsSawmill1: 8
+  MWL_MeadowsTavern1: 8
+  MWL_MeadowsTomb4: 8
+  MWL_MeadowsTower1: 11
+  MWL_MeadowsWall1: 8
+  MWL_OakHut1: 11
+  MWL_Ruins1: 5
+  MWL_Ruins2: 8
+  MWL_Ruins3: 19
+  MWL_Ruins6: 5
+  MWL_Ruins7: 2
+  MWL_Ruins8: 5
+  MWL_RuinsArena1: 19
+  MWL_RuinsArena3: 19
+  MWL_RuinsChurch1: 19
+  MWL_RuinsWell1: 5
+  MWL_SmallHouse1: 15
+  MWL_SmallMeadowHouse1: 15
+  MWL_StoneShrine2: 11
+  MWL_StoreHouseStone1: 11
+  MWL_TrailShelter1: 18
+  MWL_TrailShelter3: 18
+  MWL_VikingSacrifice1: 8
+
+BlackForest:
+  MWL_CoastTower1: 11
+  MWL_CrookedHut1: 15
+  MWL_ForestCamp1: 15
+  MWL_ForestForge1: 15
+  MWL_ForestForge2: 15
+  MWL_ForestGreatHouse2: 15
+  MWL_ForestGrove1: 11
+  MWL_ForestHouse2: 15
+  MWL_ForestPillar1: 11
+  MWL_ForestRuin1: 15
+  MWL_ForestRuin2: 11
+  MWL_ForestRuin3: 11
+  MWL_ForestSkull1: 11
+  MWL_ForestTower2: 15
+  MWL_ForestTower3: 15
+  MWL_ForestTower4: 11
+  MWL_ForestTower5: 11
+  MWL_GatehouseRuins1: 15
+  MWL_GuardTower1: 5
+  MWL_MassGrave1: 11
+  MWL_OctagonRuins1: 15
+  MWL_RockShrine1: 11
+  MWL_RootRuins1: 11
+  MWL_RootsTower1: 15
+  MWL_RootsTower2: 8
+  MWL_RuinedRootTower5: 8
+  MWL_RuinedTower1: 11
+  MWL_RuinsArena2: 5
+  MWL_RuinsCastle1: 11
+  MWL_RuinsCastle3: 5
+  MWL_RuinsTower3: 11
+  MWL_RuinsTower6: 11
+  MWL_RuinsTower8: 8
+  MWL_StonebackWatch1: 10
+  MWL_StoneFormation1: 11
+  MWL_StoneTower3: 11
+  MWL_StoneTowerRuins1: 15
+  MWL_StoneTowerRuins2: 20
+  MWL_SupplyBarn1: 8
+  MWL_Tavern1: 11
+  MWL_TimberHouseRuins2: 12
+  MWL_TrailShelter4: 25
+  MWL_WoodTower1: 8
+  MWL_WoodTower2: 8
+  MWL_WoodTower3: 8
+
+Swamp:
+  MWL_AbandonedHouse1: 11
+  MWL_Belmont1: 5
+  MWL_CastleCorner1: 11
+  MWL_FortBakkarhalt1: 5
+  MWL_GuckPit1: 11
+  MWL_Shipyard1: 15
+  MWL_StoneBeacon1: 11
+  MWL_StoneCircle1: 8
+  MWL_SwampAltar1: 11
+  MWL_SwampAltar2: 8
+  MWL_SwampAltar3: 8
+  MWL_SwampAltar4: 8
+  MWL_SwampBrokenTower1: 11
+  MWL_SwampBrokenTower3: 8
+  MWL_SwampCastle2: 8
+  MWL_SwampComplex1: 8
+  MWL_SwampCourtyard1: 5
+  MWL_SwampGrave1: 19
+  MWL_SwampHouse1: 15
+  MWL_SwampRuin1: 19
+  MWL_SwampSanctuary1: 8
+  MWL_SwampShrine1: 8
+  MWL_SwampStakeFort1: 8
+  MWL_SwampTemple1: 8
+  MWL_SwampTemple2: 8
+  MWL_SwampTempleSmall1: 8
+  MWL_SwampTower1: 15
+  MWL_SwampTower2: 19
+  MWL_SwampTower3: 19
+  MWL_SwampTreeHut1: 15
+  MWL_SwampWell1: 15
+  MWL_TrailShelter2: 15
+  MWL_TrailShelter5: 15
+  MWL_Treehouse1: 15
+  MWL_TreeTowers1: 15
+
+Mountains:
+  MWL_CrownTower1: 10
+  MWL_CrystalCave2: 5
+  MWL_LastFerry1: 5
+  MWL_MountainCultShrine1: 11
+  MWL_MountainDvergrShrine1: 11
+  MWL_MountainDvergrShrine2: 11
+  MWL_MountainOverlook1: 11
+  MWL_MountainsAedicule1: 11
+  MWL_MountainsHogan1: 8
+  MWL_MountainShrine1: 15
+  MWL_MountainsPagota1: 8
+  MWL_MountainsTower1: 8
+  MWL_RuinsChurch2: 11
+  MWL_StoneAltar1: 11
+  MWL_StoneCastle1: 5
+  MWL_StoneFort1: 8
+  MWL_StoneHall1: 8
+  MWL_StoneTavern1: 8
+  MWL_StoneTower1: 8
+  MWL_StoneTower2: 8
+  MWL_TempleShrine1: 5
+  MWL_WoodBarn1: 8
+  MWL_WoodFarm1: 8
+  MWL_WoodHouse1: 5
+
+Plains:
+  MWL_FulingRock1: 11
+  MWL_FulingStoneHouse1: 11
+  MWL_FulingStoneHouse2: 11
+  MWL_FulingStoneHouse3: 11
+  MWL_FulingStoneHouse4: 11
+  MWL_FulingStoneHouse5: 11
+  MWL_FulingStoneOpen1: 11
+  MWL_FulingStoneOpen2: 11
+  MWL_FulingTarPit1: 11
+  MWL_FulingTemple1: 11
+  MWL_FulingTemple2: 8
+  MWL_FulingTemple3: 15
+  MWL_FulingTemple4: 8
+  MWL_FulingTemple5: 11
+  MWL_FulingTempleBroken1: 8
+  MWL_FulingTower1: 15
+  MWL_FulingVillage1: 11
+  MWL_FulingVillage2: 11
+  MWL_FulingWalkways1: 11
+  MWL_FulingWall1: 15
+  MWL_GoblinFort1: 8
+  MWL_MinddripHallow1: 11
+  MWL_PlainsArena2: 8
+  MWL_PlainsOracle1: 8
+  MWL_PlainsPillar1: 11
+  MWL_RockGarden1: 11
+  MWL_StoneTopHouse1: 11
+
+Mistlands:
+  MWL_AncientShrine1: 11
+  MWL_DvergrEitrSingularity1: 19
+  MWL_DvergrHouse1: 15
+  MWL_DvergrHouseWood1: 8
+  MWL_DvergrHouseWood2: 8
+  MWL_DvergrKnowledgeExtractor1: 11
+  MWL_DvergrRockHut1: 8
+  MWL_MarbleCage1: 8
+  MWL_MarbleCliffAltar1: 8
+  MWL_MarbleHome1: 8
+  MWL_MarbleHome2: 8
+  MWL_MarbleJail1: 8
+  MWL_MistFort2: 15
+  MWL_MistHut1: 19
+  MWL_MistHut2: 11
+  MWL_MistPond1: 8
+  MWL_MistShrine1: 11
+  MWL_MistTower1: 15
+  MWL_MistTower2: 19
+  MWL_MistWall1: 11
+  MWL_MistWorkshop1: 19
+  MWL_SecretRoom1: 11
+
+Ashlands:
+  MWL_AshlandsFort1: 5
+  MWL_AshlandsFort2: 5
+  MWL_AshlandsFort3: 5
+  MWL_AshlandsFort4: 5
+  MWL_AshlandsShrine1: 5
+  MWL_AshTower1: 5
+  MWL_AshWallPost1: 5
+  MWL_CharredCloister1: 5
+  MWL_CharredTower1: 5
+  MWL_SunkenTower1: 5
+
+Ports:
+  MWL_Port1: 8
+  MWL_Port2: 10
+  MWL_Port3: 10
+  MWL_Port4: 10
+  MWL_Port5: 3
+  MWL_Port6: 10
+  MWL_Port7: 2
+  MWL_Port8: 2
+
+Traders:
+  MWL_BlackForestBlacksmith1: 5
+  MWL_BlackForestBlacksmith2: 5
+  MWL_MistlandsBlacksmith1: 5
+  MWL_MountainsBlacksmith1: 5
+  MWL_OceanTavern1: 5
+  MWL_PlainsCamp1: 5
+  MWL_PlainsTavern1: 5
+
+Trainers:
+  MWL_MeadowsTrainer1: 5
+  MWL_MistTrainer1: 5
+  MWL_PlainsTrainer1: 5
+  MWL_SwampTrainer1: 5

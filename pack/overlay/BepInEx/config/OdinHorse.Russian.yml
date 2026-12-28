@@ -1,0 +1,82 @@
+horse_odin: Лошадь
+horse_offspring: Жеребёнок
+horse_hide: Шкура лошади
+horse_hide_desc: Шкура, снятая с лошади
+trophy_horse: Трофей лошади
+trophy_horse_desc: Трофей с охоты на лошадей
+item_horse_saddle: Седло для лошади
+item_horse_saddle_desc: Это седло понадобится, чтобы ездить на прирученной лошади
+rae_iron_HorseArmor: Железная броня для лошади
+rae_iron_HorseArmor_desc: Броня для OdinsHorse
+horse_saddle: Седло для лошади
+horse_saddle_desc: Это седло понадобится, чтобы ездить на прирученной лошади
+horsesaddle_onhorse: Седло
+horse_helmet: Шлем-трофей из лошади
+horse_helmet_desc: Шлем-трофей, изготовленный из трофейной головы лошади
+horse_cape: Лошадиный плащ
+horse_cape_desc: Плащ из лошадиной шкуры
+horseaker: Конская секира
+horseaker_desc: Двуручный боевой топор с железным навершием в форме конской головы
+Rae_OdinLance: Турнирное копьё
+Rae_OdinLance_description: Длинное копьё с железным наконечником для конных атак. Удерживайте атаку верхом, чтобы опустить его и ринуться на врагов.
+Rae_OdinWildwood_Lance: Копьё из дикого дерева
+Rae_OdinWildwood_Lance_description: Копьё из выдержанного дерева с кремнёвым наконечником. Простое, но на скаку бьёт сильно.
+Rae_OdinBronzepine_Lance: Копьё из сосны и бронзы
+Rae_OdinBronzepine_Lance_description: Сосновое древко с бронзовым наконечником, достаточно крепкое для атаки через Чёрный лес.
+Rae_OdinSerpent_Lance: Змеиное копьё
+Rae_OdinSerpent_Lance_description: Обтянуто чешуёй морского змея. Его ядовитый наконечник отравляет всё, что пронзает.
+Rae_OdinMoonsilver_Lance: Копьё лунного серебра
+Rae_OdinMoonsilver_Lance_description: Серебро, выкованное в холодном свете гор. Оно жжёт духов мёртвых.
+Rae_OdinObsidian_Lance: Обсидиановое копьё
+Rae_OdinObsidian_Lance_description: С кромками из вулканического стекла с горных вершин, тяжёлое и смертельно острое.
+Rae_OdinBlackmetal_Lance: Копьё из чёрного металла
+Rae_OdinBlackmetal_Lance_description: Копьё из чёрного металла, обмотанное льном, создано для атак по Равнинам.
+Rae_OdinCarapace_Lance: Копьё из панциря
+Rae_OdinCarapace_Lance_description: Вырезано из панциря искателя, лёгкое и твёрдое как камень.
+Rae_OdinBone_Lance: Костяное копьё
+Rae_OdinBone_Lance_description: Обугленная кость и пламенный металл, выкованные в огне Пепельных земель.
+Rae_OdinFrost_Lance: Морозное копьё
+Rae_OdinFrost_Lance_description: Золото и морозное дерево, покрытые вечным льдом. Его наконечник замораживает всё, что пронзает.
+ArmorHorseClothHelmet_T1: Капюшон Скогармадра
+ArmorHorseClothHelmet_T1_desc: Мягкий, но плотный материал из лошадиной шкуры, идеально подойдёт охотникам
+ArmorHorseClothChest_T1: Нагрудник Скогармадра
+ArmorHorseClothChest_T1_desc: Мягкий, но плотный материал из лошадиной шкуры, идеально подойдёт охотникам
+ArmorHorseClothLegs_T1: Поножи Скогармадра
+ArmorHorseClothLegs_T1_desc: Мягкий, но плотный материал из лошадиной шкуры, идеально подойдёт охотникам
+ArmorHorseClothHelmet_T2: Маска Драпмадра
+ArmorHorseClothHelmet_T2_desc: Мягкий, но плотный материал из лошадиной шкуры, усиленный обрезками кожи и прочными очищенными рудами
+ArmorHorseClothChest_T2: Нагрудник Драпмадра
+ArmorHorseClothChest_T2_desc: Мягкий, но плотный материал из лошадиной шкуры, усиленный обрезками кожи и прочными очищенными рудами
+ArmorHorseClothLegs_T2: Поножи Драпмадра
+ArmorHorseClothLegs_T2_desc: Мягкий, но плотный материал из лошадиной шкуры, усиленный обрезками кожи и прочными очищенными рудами
+horseset_t1: Эффект Скогармадра
+horseset_t1_desc: 'Скогармадр был легендарным охотником, жившим в лесу: он охотился на зверей и отгонял воров. Говорили, что он сын лесного бога Скогара.'
+horseset_t2: Эффект Драпмадра
+horseset_t2_desc: Драпмадр был жестоким убийцей, который убивал по любому поводу. Его описывали как безжалостного, беспринципного и благословлённого Локи.
+horse_meat: Конина
+horse_meat_desc: Мясо лошади
+rae_CookedHorseMeat: Приготовленная конина
+rae_CookedHorseMeat_Description: Жареная конина — простая еда.
+horse_skewer: Шашлык
+horse_skewer_desc: Шашлык из конины с вкусными добавками
+horse_soup: Густой суп
+horse_soup_desc: Суп из конины с особыми ингредиентами
+horse_sticks: Тёмная сосиска
+horse_sticks_desc: Сосиски из конины
+pin_cart: Конная повозка
+horse_cart: Конная повозка
+horse_rug: Ковёр из лошадиной шкуры
+horse_rug_desc: Ковёр, сделанный из лошадиной шкуры
+horse_rug_headless: Ковёр из лошадиной шкуры без головы
+horse_rug_headless_desc: Ковёр без головы из лошадиной шкуры
+horse_chair: Стул-лошадка
+horse_chair_desc: Стул, созданный Gravebear
+hud_tamewander: бродит вокруг
+horse_hover_remove_armor: Снять броню
+horse_hover_wait: Жди здесь
+horse_hover_resume: Продолжить
+horse_hover_saddlebags: Открыть седельные сумки
+horse_saddlebags: Седельные сумки
+horse_msg_armor_equipped: '{0} уже в броне'
+horse_msg_armor_added: 'Броня надета: {0}'
+horse_msg_cart_position: Неверное положение

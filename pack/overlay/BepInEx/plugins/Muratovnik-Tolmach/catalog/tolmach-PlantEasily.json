@@ -1,0 +1,68 @@
+{
+  "id": "PlantEasily",
+  "package": "Advize-PlantEasily",
+  "version": "2.3.1",
+  "pluginVersion": "2.3.1",
+  "assembly": "Advize_PlantEasily",
+  "guids": [
+    "advize.PlantEasily"
+  ],
+  "namespaces": [
+    "Advize_PlantEasily"
+  ],
+  "words": {},
+  "englishWords": {},
+  "texts": {},
+  "patterns": [],
+  "returns": [],
+  "literals": [
+    {
+      "type": "Advize_PlantEasily.HoverTextPatches",
+      "method": "BuildAreaHint",
+      "values": {
+        " (area)": " (по площади)"
+      }
+    },
+    {
+      "type": "Advize_PlantEasily.HoverTextPatches",
+      "method": "Postfix",
+      "values": {
+        "\nReplant as: <color=green>": "\nПересадить как: <color=green>"
+      }
+    },
+    {
+      "type": "Advize_PlantEasily.KeyHintPatches",
+      "method": "CreateKeyBoardHints",
+      "values": {
+        "Grid Size": "Размер сетки",
+        "Resize Grid": "Размер сетки"
+      }
+    },
+    {
+      "type": "Advize_PlantEasily.KeyHintPatches",
+      "method": "UpdateGamepadHints",
+      "values": {
+        "Resize Grid ": "Размер сетки "
+      }
+    },
+    {
+      "type": "Advize_PlantEasily.KeyHintPatches",
+      "method": "CreateGamepadHints",
+      "values": {
+        "Resize Grid": "Размер сетки"
+      }
+    }
+  ],
+  "prefabs": [],
+  "sourceFiles": [
+    "source-evidence/profile-updates/Advize-PlantEasily-2.3.1/Advize_PlantEasily/HoverTextPatches.cs",
+    "source-evidence/profile-updates/Advize-PlantEasily-2.3.1/Advize_PlantEasily/KeyHintPatches.cs",
+    "source-evidence/profile-updates/Advize-PlantEasily-2.3.1/Advize_PlantEasily/PlantEasily.cs",
+    "source-evidence/profile-updates/Advize-PlantEasily-2.3.1/il/Advize_PlantEasily.il"
+  ],
+  "notes": [
+    "Английский текст взят из кода и ресурсов этой версии мода; русский перевод собственный.",
+    "Пакет текущего профиля проверен 2026-12-15 по точной установленной DLL и декомпиляции; версия пакета и BepInPlugin сверены отдельно. Поведение в игре проверяется отдельно.",
+    "Дополнено строками, найденными в двоичных файлах профиля VM. Исходные идентификаторы сохранены."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "website_url": "https://thunderstore.io/package/download/Advize/Spyglass/3.2.0/",
+  "description": "Труба Advize с тремя уровнями приближения и русским описанием.",
+  "author": "Advize",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2360"
+  ],
+  "version_number": "3.2.0",
+  "name": "Подзорная труба"
+}

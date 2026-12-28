@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>$(ModId)</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DebugType>none</DebugType>
+    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/$(ModId).cs" Condition="'$(ModSource)' == ''" /><Compile Include="$(ModSource)" Condition="'$(ModSource)' != ''" />
+    <Reference Include="$(GameManaged)/assembly_*.dll;$(GameManaged)/UnityEngine*.dll;$(GameManaged)/Unity.TextMeshPro.dll;$(GameManaged)/gui_framework.dll;$(GameManaged)/SoftReferenceableAssets.dll" Private="false" />
+    <Reference Include="$(GaleProfile)/BepInEx/core/BepInEx.dll;$(GaleProfile)/BepInEx/core/0Harmony.dll" Private="false" />
+    <Reference Include="$(GaleProfile)/BepInEx/plugins/**/Jotunn.dll;$(GaleProfile)/BepInEx/plugins/**/AdventureBackpacks.dll" Private="false" />
+    <Reference Include="$(ModReference1);$(ModReference2)" Private="false" />
+  </ItemGroup>
+</Project>
+
+

@@ -1,0 +1,10 @@
+{
+  "website_url": "https://thunderstore.io/package/download/OdinPlus/QuickTeleport/2.1.0/",
+  "description": "QuickTeleport с полной загрузкой места назначения и коротким переходом.",
+  "author": "OdinPlus",
+  "dependencies": [
+    "denikson-BepInExPack_Valheim-5.4.2360"
+  ],
+  "version_number": "2.1.0",
+  "name": "Быстрые порталы"
+}
