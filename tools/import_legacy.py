@@ -92,7 +92,8 @@ def main():
         if mod.get("icon"):
             mod["icon"] = f"BepInEx/plugins/{folder}/icon.png"
             mod["changelog"] = None
-        packages.append(dict(id=package, url=upstream_url(package, backend), sha256=file_hash(original), gale=mod))
+        packages.append(dict(id=package, url=upstream_url(package, backend), sha256=file_hash(original),
+                             sizeBytes=original.stat().st_size, gale=mod))
         with zipfile.ZipFile(original) as archive:
             for entry in archive.infolist():
                 if entry.is_dir():

@@ -38,7 +38,7 @@ internal static partial class GameEnvironment
         if (gale is null)
         {
             status("Загружаем Gale 1.24.0…", null);
-            var file = await feed.CachedAsync(new Uri(GaleMsi), GaleHash, cancel);
+            var file = await feed.CachedAsync(new ReleaseAsset("Gale 1.24.0", new Uri(GaleMsi), GaleHash, null), cancel);
             var installer = Path.Combine(Diagnostics.Root, "Gale-1.24.0.msi");
             File.Copy(file, installer, overwrite: true);
             status("Устанавливаем Gale…", null);

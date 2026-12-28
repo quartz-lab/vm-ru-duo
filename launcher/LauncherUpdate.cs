@@ -49,7 +49,7 @@ internal static class LauncherUpdate
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (!File.Exists(path) || Storage.Hash(path) != asset.Sha256)
         {
-            var download = await feed.CachedAsync(asset.Url, asset.Sha256, cancel);
+            var download = await feed.CachedAsync(asset, cancel);
             File.Copy(download, path + ".tmp", overwrite: true);
             File.Move(path + ".tmp", path, overwrite: true);
         }

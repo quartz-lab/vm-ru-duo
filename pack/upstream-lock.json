@@ -4,6 +4,7 @@
       "id": "denikson-BepInExPack_Valheim-5.4.2360",
       "url": "https://thunderstore.io/package/download/denikson/BepInExPack_Valheim/5.4.2360/",
       "sha256": "6bca77b1016acfe0ffaebb6534c84b12ae8d12e5a96abbf59ec6e4526204fc6f",
+      "sizeBytes": 726409,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -17,6 +18,7 @@
       "id": "Therzie-Warfare-2.0.2",
       "url": "https://thunderstore.io/package/download/Therzie/Warfare/2.0.2/",
       "sha256": "cf571b12063d7a2d5458c16fe91784a4b85ece5eecb0542a00fa6e56cbcc113b",
+      "sizeBytes": 218888207,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -30,6 +32,7 @@
       "id": "ValheimModding-YamlDotNet-16.3.1",
       "url": "https://thunderstore.io/package/download/ValheimModding/YamlDotNet/16.3.1/",
       "sha256": "2280480d2add7d6a7a17b882f9b755145160c852e89a14794d1493d08495d2ac",
+      "sizeBytes": 130222,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -43,6 +46,7 @@
       "id": "ValheimModding-Jotunn-2.30.3",
       "url": "https://thunderstore.io/package/download/ValheimModding/Jotunn/2.30.3/",
       "sha256": "4df17317385ac0908057fa1e3ab4465eb45b858e90f43f8edc399bcfa979922c",
+      "sizeBytes": 835744,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -56,6 +60,7 @@
       "id": "Vapok-AdventureBackpacks-2.4.12",
       "url": "https://thunderstore.io/package/download/Vapok/AdventureBackpacks/2.4.12/",
       "sha256": "db1ba7c0607b64174c84bbf2ba7de59cba4f5460c53fe95dea353d92e4832a66",
+      "sizeBytes": 11854863,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -69,6 +74,7 @@
       "id": "Therzie-Monstrum-1.7.2",
       "url": "https://thunderstore.io/package/download/Therzie/Monstrum/1.7.2/",
       "sha256": "3c5166aee84afb90c22dd369e7d9e108eacb6b333deedbc8249eb764b6d05411",
+      "sizeBytes": 157287531,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -82,6 +88,7 @@
       "id": "MSchmoecker-MultiUserChest-0.6.2",
       "url": "https://thunderstore.io/package/download/MSchmoecker/MultiUserChest/0.6.2/",
       "sha256": "822233992ec47d43b134265e57b42b89682482fb884005c3b23aba98c0352949",
+      "sizeBytes": 83062,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -95,6 +102,7 @@
       "id": "Nextek-SpeedyPaths-1.0.9",
       "url": "https://thunderstore.io/package/download/Nextek/SpeedyPaths/1.0.9/",
       "sha256": "e369c075f949de3716890b43a611a9153cd029d492a3c11611e460db3703b18a",
+      "sizeBytes": 163784,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -108,6 +116,7 @@
       "id": "Advize-PlantEverything-1.21.4",
       "url": "https://thunderstore.io/package/download/Advize/PlantEverything/1.21.4/",
       "sha256": "4fc80476bcaf124fd80a82996a8a97f70c1395517f49923d9f5a693f9c2b89ed",
+      "sizeBytes": 292608,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -121,6 +130,7 @@
       "id": "Advize-PlantEasily-2.3.1",
       "url": "https://thunderstore.io/package/download/Advize/PlantEasily/2.3.1/",
       "sha256": "33642b3ff193e220fbe9301ecd0a2a150bf60c551f0fa06cfc03d96bcdc6ffe0",
+      "sizeBytes": 194035,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -134,6 +144,7 @@
       "id": "BentoG-MissingPieces-2.3.2",
       "url": "https://thunderstore.io/package/download/BentoG/MissingPieces/2.3.2/",
       "sha256": "f6e612664339da24f4292b4655aef33eed6f10ec410abd90618b8bac9bea84e7",
+      "sizeBytes": 763547,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -147,6 +158,7 @@
       "id": "OdinPlus-OdinHorse-1.9.7",
       "url": "https://thunderstore.io/package/download/OdinPlus/OdinHorse/1.9.7/",
       "sha256": "7cd28a34eafd4862af66f926c1c323efe59bf7cea1c3c92bf0d2a72a0a748eda",
+      "sizeBytes": 15379393,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -160,6 +172,7 @@
       "id": "ValheimModding-JsonDotNET-13.0.4",
       "url": "https://thunderstore.io/package/download/ValheimModding/JsonDotNET/13.0.4/",
       "sha256": "a221c7be7163ab9739274b962fbd1f63abde65b1418839a62f02aca210868147",
+      "sizeBytes": 308392,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -173,6 +186,7 @@
       "id": "warpalicious-More_World_Locations_AIO-5.4.0",
       "url": "https://thunderstore.io/package/download/warpalicious/More_World_Locations_AIO/5.4.0/",
       "sha256": "3915f96639880a9e86edd3ec7ef953656a806635a688f4dd4f43b0f4833bb9ce",
+      "sizeBytes": 243517955,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -186,6 +200,7 @@
       "id": "SpikeHimself-XPortal-1.2.26",
       "url": "https://thunderstore.io/package/download/SpikeHimself/XPortal/1.2.26/",
       "sha256": "22f60d253dff075c1e3d4e37e1590dc351587c3fe8ca9c40aaac3f7805d5f34c",
+      "sizeBytes": 72753,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -199,6 +214,7 @@
       "id": "shudnal-ConditionalConfigSync-1.0.11",
       "url": "https://thunderstore.io/package/download/shudnal/ConditionalConfigSync/1.0.11/",
       "sha256": "19146ae5a25cc3c7bddf47a6d17e4b8fb2c6c29c97360abd93664ba7a4433a62",
+      "sizeBytes": 254611,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -212,6 +228,7 @@
       "id": "shudnal-MyLittleUI-1.2.35",
       "url": "https://thunderstore.io/package/download/shudnal/MyLittleUI/1.2.35/",
       "sha256": "77fb786d24806171b97343997706cd1f4bafeca64a6deba96bb3833a9f77367d",
+      "sizeBytes": 271991,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -225,6 +242,7 @@
       "id": "Neobotics-HUDCompass-1.2.2",
       "url": "https://thunderstore.io/package/download/Neobotics/HUDCompass/1.2.2/",
       "sha256": "4c0d544c8e24dff02c883626b92b7db7d9ed81fc0580a3204a78468b4e1f16d8",
+      "sizeBytes": 220223,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -238,6 +256,7 @@
       "id": "Azumatt-Build_Camera_Custom_Hammers_Edition-1.3.4",
       "url": "https://cdn.hexium.gg/uploads/Azumatt/Build_Camera_Custom_Hammers_Edition/1.3.4.zip",
       "sha256": "36056ad69843f4190b082b81c378f153d468ef1576e2f77548c7efabd3a69e15",
+      "sizeBytes": 107832,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -251,6 +270,7 @@
       "id": "Therzie-Armory-1.5.0",
       "url": "https://thunderstore.io/package/download/Therzie/Armory/1.5.0/",
       "sha256": "c2c10f940c9d1cf54608707f1ada2c64e6b0781b421033cc9a02484665e40069",
+      "sizeBytes": 45968582,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -264,6 +284,7 @@
       "id": "TastyChickenLegs-AutomaticFuel-1.6.5",
       "url": "https://thunderstore.io/package/download/TastyChickenLegs/AutomaticFuel/1.6.5/",
       "sha256": "4c9879d8075582d803daa7e53e51defbd428d0eaf87716e9c329d33c1878d3ae",
+      "sizeBytes": 409023,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -277,6 +298,7 @@
       "id": "Therzie-Wizardry-1.3.0",
       "url": "https://thunderstore.io/package/download/Therzie/Wizardry/1.3.0/",
       "sha256": "16c90dbcc606ddb32a8b315b4f47e9dba402a8014a83765f9db04ee725577506",
+      "sizeBytes": 103612566,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -290,6 +312,7 @@
       "id": "MidnightMods-ImpactfulSkills-0.29.0",
       "url": "https://thunderstore.io/package/download/MidnightMods/ImpactfulSkills/0.29.0/",
       "sha256": "d47b96681cfad4113bcbfee922224ecd9d68eff70192e7fa12d969bcd61eac46",
+      "sizeBytes": 391584,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -303,6 +326,7 @@
       "id": "ontrigger-ValheimPerformanceOptimizations-2.5.3",
       "url": "https://thunderstore.io/package/download/ontrigger/ValheimPerformanceOptimizations/2.5.3/",
       "sha256": "4ccf2a083e09a17a5bac0622b6059cc28648e90b9b6c6a8e015bcacbe9ebc1bc",
+      "sizeBytes": 7447262,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -316,6 +340,7 @@
       "id": "Azumatt-AzuCraftyBoxes-1.8.28",
       "url": "https://cdn.hexium.gg/uploads/Azumatt/AzuCraftyBoxes/1.8.28.zip",
       "sha256": "e21292c883168145b768faf462de7ff4856a380ca38e9906621636ab658959af",
+      "sizeBytes": 423803,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -329,6 +354,7 @@
       "id": "shudnal-ItemStacksItemWeights-1.1.1",
       "url": "https://thunderstore.io/package/download/shudnal/ItemStacksItemWeights/1.1.1/",
       "sha256": "6140f03c079fea362f2a3040022e544f571e494dc497da13792faa1d770eebb5",
+      "sizeBytes": 136444,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -342,6 +368,7 @@
       "id": "Goldenrevolver-Quick_Stack_Store_Sort_Trash_Restock-1.4.16",
       "url": "https://thunderstore.io/package/download/Goldenrevolver/Quick_Stack_Store_Sort_Trash_Restock/1.4.16/",
       "sha256": "4c1dfd872972783f3eb63384ca889b51fdd75836e679a4fac1de80e097f86538",
+      "sizeBytes": 291397,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -355,6 +382,7 @@
       "id": "Muratovnik-Tolmach-0.14.0",
       "url": "https://thunderstore.io/package/download/Muratovnik/Tolmach/0.14.0/",
       "sha256": "d945b6a23b3a38922fc1d519b83ba8a6a136cb0151ec15910149104de3bd6021",
+      "sizeBytes": 512142,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -368,6 +396,7 @@
       "id": "OdinPlus-QuickTeleport-2.1.0",
       "url": "https://thunderstore.io/package/download/OdinPlus/QuickTeleport/2.1.0/",
       "sha256": "578a65967a3a1ad0c2fc218a57eb1212afa5e9afa108ba80858ab3780eb980f1",
+      "sizeBytes": 253308,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -389,6 +418,7 @@
       "id": "Advize-Spyglass-3.2.0",
       "url": "https://thunderstore.io/package/download/Advize/Spyglass/3.2.0/",
       "sha256": "b9170131e4f8a857fef8cca90cd79cea9d3bbf01c6093420b90dfe8b31091fe1",
+      "sizeBytes": 371853,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",
@@ -410,6 +440,7 @@
       "id": "Therzie-TherzieLibrary-1.0.3",
       "url": "https://thunderstore.io/package/download/Therzie/TherzieLibrary/1.0.3/",
       "sha256": "e064584b1daa37c97d5881d9394ae2d08bfac7f88d83377c3e8c0bccdc5c336d",
+      "sizeBytes": 11755120,
       "gale": {
         "enabled": true,
         "installTime": "2026-12-28T00:00:00Z",

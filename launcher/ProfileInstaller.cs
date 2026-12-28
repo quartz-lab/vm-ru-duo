@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 
 namespace Duo;
@@ -189,26 +191,84 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         var ids = changes.Select(item => item.Package).Distinct().ToList();
         if (ids.Count == 0) return [];
         var packages = release.Manifest.Packages.ToDictionary(package => package.Id);
-        var downloaded = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+        var archives = ids.ToDictionary(id => id, id => new ArchiveProgress(
+            id == "payload" ? release.Manifest.PayloadSizeBytes : packages[id].SizeBytes));
+        var downloaded = new Dictionary<string, string>();
+        var gate = new object();
+        long transferred = 0;
+        long lastBytes = 0;
+        var sample = Stopwatch.StartNew();
         var finished = 0;
-        status($"Загрузка пакетов · 0 из {ids.Count}", 0);
-        await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancel },
-            async (id, token) =>
+        var russian = CultureInfo.GetCultureInfo("ru-RU");
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+
+        void Report()
+        {
+            lock (gate)
             {
-                if (id == "payload")
-                    downloaded[id] = await feed.PayloadAsync(release, token);
-                else
+                var rate = (transferred - lastBytes) / Math.Max(0.001, sample.Elapsed.TotalSeconds);
+                sample.Restart();
+                lastBytes = transferred;
+                var received = archives.Values.Sum(archive => archive.Received);
+                var total = archives.Values.Any(archive => archive.Total is null)
+                    ? (long?)null : archives.Values.Sum(archive => archive.Total!.Value);
+                var amount = (received / 1_000_000d).ToString("0.#", russian);
+                if (total.HasValue) amount += " из " + (total.Value / 1_000_000d).ToString("0.#", russian);
+                status($"{amount} МБ · {finished}/{ids.Count} пакетов · {(rate / 1_000_000).ToString("0.0", russian)} МБ/с",
+                    total > 0 ? (int)Math.Clamp(received * 85.0 / total.Value, 0, 85) : null);
+            }
+        }
+
+        async Task ReportPeriodicallyAsync()
+        {
+            while (await timer.WaitForNextTickAsync()) Report();
+        }
+
+        Report();
+        var reporter = ReportPeriodicallyAsync();
+        try
+        {
+            await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancel },
+                async (id, token) =>
                 {
-                    var package = packages[id];
-                    downloaded[id] = await feed.CachedAsync(new Uri(package.Url!), package.Sha256!, token);
-                }
-                lock (downloaded)
-                {
-                    finished++;
-                    status($"Загрузка пакетов · {finished} из {ids.Count}", finished * 85 / ids.Count);
-                }
-            });
-        return new(downloaded);
+                    void Update(long bytes, long? total, int networkBytes)
+                    {
+                        lock (gate)
+                        {
+                            archives[id].Received = bytes;
+                            archives[id].Total = total ?? archives[id].Total;
+                            transferred += networkBytes;
+                        }
+                    }
+
+                    string path;
+                    if (id == "payload") path = await feed.PayloadAsync(release, token, Update);
+                    else
+                    {
+                        var package = packages[id];
+                        var asset = new ReleaseAsset(id, new Uri(package.Url!), package.Sha256!, package.SizeBytes);
+                        path = await feed.CachedAsync(asset, token, Update, useGale: true);
+                    }
+                    lock (gate)
+                    {
+                        downloaded[id] = path;
+                        finished++;
+                    }
+                });
+        }
+        finally
+        {
+            timer.Dispose();
+            await reporter;
+        }
+        Report();
+        return downloaded;
+    }
+
+    private sealed class ArchiveProgress(long? total)
+    {
+        internal long Received { get; set; }
+        internal long? Total { get; set; } = total;
     }
 
     private static bool SameManifest(Manifest? a, Manifest b) => a is not null &&

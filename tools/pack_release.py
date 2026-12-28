@@ -135,7 +135,8 @@ def main():
                 raise ValueError(f"Для {package['id']} не закреплена зависимость {dependency}")
     files.sort(key=lambda item: item["path"])
     save(args.out / "manifest.json", dict(schema=1, version=release["version"], gameVersion=release["gameVersion"],
-         steamBuild=release["steamBuild"], payloadSha256=file_hash(payload), packages=packages, files=files))
+         steamBuild=release["steamBuild"], payloadSha256=file_hash(payload), payloadSizeBytes=payload.stat().st_size,
+         packages=packages, files=files))
     (args.out / "launcher-version.txt").write_text(release["launcherVersion"] + "\n", encoding="ascii")
     print(f"{len(packages)} модов, {len(files)} файлов, {payload.stat().st_size:,} байт в pack.zip")
 

@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace Duo;
 
 internal sealed record Manifest(int Schema, string Version, string GameVersion, string SteamBuild,
-    string PayloadSha256, List<Package> Packages, List<ManagedFile> Files);
-internal sealed record Package(string Id, string? Url, string? Sha256, JsonElement Gale);
+    string PayloadSha256, List<Package> Packages, List<ManagedFile> Files, long? PayloadSizeBytes = null);
+internal sealed record Package(string Id, string? Url, string? Sha256, JsonElement Gale, long? SizeBytes = null);
 internal sealed record ManagedFile(string Path, string Package, string Entry, string Sha256, string? Policy,
     Dictionary<string, string>? Settings);
 internal sealed record ProfileState(string Profile, Manifest Manifest);
@@ -47,13 +47,14 @@ internal static partial class Storage
     {
         if (manifest.Schema != 1 || !Version.TryParse(manifest.Version, out _) ||
             !Version.TryParse(manifest.GameVersion, out _) || !Digits().IsMatch(manifest.SteamBuild) ||
-            !Digest().IsMatch(manifest.PayloadSha256) || manifest.Packages.Count == 0 || manifest.Files.Count == 0)
+            !Digest().IsMatch(manifest.PayloadSha256) || manifest.PayloadSizeBytes is <= 0 ||
+            manifest.Packages.Count == 0 || manifest.Files.Count == 0)
             throw new InvalidDataException("Формат сборки не поддерживается.");
         var packages = new HashSet<string>(StringComparer.Ordinal);
         foreach (var package in manifest.Packages)
         {
             if (!packages.Add(package.Id) || package.Gale.ValueKind != JsonValueKind.Object ||
-                !package.Gale.GetProperty("enabled").GetBoolean() ||
+                !package.Gale.GetProperty("enabled").GetBoolean() || package.SizeBytes is <= 0 ||
                 package.Url is not null && (!PackageUrl().IsMatch(package.Url) ||
                     !Digest().IsMatch(package.Sha256 ?? "")))
                 throw new InvalidDataException("Недопустимый пакет в манифесте.");

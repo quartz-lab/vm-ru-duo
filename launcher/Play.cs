@@ -10,13 +10,14 @@ internal static class Play
         using var instance = await LockAsync(cancel);
         status("Проверяем Valheim и Gale…", null);
         GameEnvironment.EnsureClosed();
-        var feed = new ReleaseFeed(Path.Combine(Diagnostics.Root, "packages"));
+        var cache = Path.Combine(Diagnostics.Root, "packages");
         // Check the Steam installation first so a PC without Valheim need not download Gale.
         if (!File.Exists(GameEnvironment.Database))
             GameEnvironment.FindGame(new GaleEnvironment(GameEnvironment.GaleRoot, null, null));
-        var gale = await GameEnvironment.EnsureGaleAsync(feed, status, cancel);
+        var gale = await GameEnvironment.EnsureGaleAsync(new ReleaseFeed(cache), status, cancel);
         using var db = new GaleDatabase(GameEnvironment.Database);
         var location = db.Environment(GameEnvironment.GaleRoot);
+        var feed = new ReleaseFeed(cache, location.Data);
         var steam = GameEnvironment.FindGame(location);
         var paths = ChooseProfile(db, location.Data, test);
         var installer = new ProfileInstaller(db, paths, feed);
@@ -54,11 +55,11 @@ internal static class Play
             Diagnostics.Write(changed ? $"Установлена сборка {release.Manifest.Version} в {paths.Name}" :
                 $"Профиль {paths.Name} проверен. Сборка {release.Manifest.Version}");
         }
-        catch (Exception ex) when (!cancel.IsCancellationRequested && (ex is HttpRequestException or OperationCanceledException)
+        catch (PackageDownloadException ex) when (!cancel.IsCancellationRequested && test is null && ex.NetworkFailure
             && state is not null && state.Manifest.SteamBuild == steam.Build && installer.IsIntact(state.Manifest, cancel))
         {
             Diagnostics.Write(ex.ToString());
-            warning = "Сервер загрузки недоступен. Запускаем установленную сборку.";
+            warning = ex.Message + " Запускаем установленную сборку.";
         }
         if (test?.InstallOnly == true)
         {
