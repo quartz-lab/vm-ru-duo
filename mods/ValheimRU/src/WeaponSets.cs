@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -7,7 +8,8 @@ using Item = ItemDrop.ItemData;
 
 namespace ValheimRU;
 
-[BepInPlugin(Id, "Комплекты оружия", "1.0.0")]
+[BepInPlugin(Id, "Комплекты оружия", "1.0.1")]
+[BepInDependency("Therzie.Warfare", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class WeaponSets : BaseUnityPlugin
 {
     private const string Id = "valheimru.weaponsets";
@@ -17,10 +19,22 @@ public sealed class WeaponSets : BaseUnityPlugin
     private static AccessTools.FieldRef<Humanoid, Item> left;
     private static AccessTools.FieldRef<Humanoid, Item> hiddenRight;
     private static AccessTools.FieldRef<Humanoid, Item> hiddenLeft;
+    private static int handledFrame = -1;
+    private static Player lastPlayer;
+    private static int activeSet = -1;
+    private delegate void WarfareControls(Player __instance, bool attackHold, ref bool block, ref bool blockHold);
+    private static WarfareControls warfareControls;
 
     private void Awake()
     {
-        swap = Config.Bind("Клавиши", "Переключить", new KeyboardShortcut(KeyCode.R, KeyCode.LeftAlt), "Достать оружие из другого комплекта.");
+        var defaultSwap = new KeyboardShortcut(KeyCode.F8);
+        swap = Config.Bind("Клавиши", "Переключить", defaultSwap, "Достать оружие из другого комплекта.");
+        var defaultsUpdated = Config.Bind("Обновление", "Проверка клавиши переключения", false);
+        if (!defaultsUpdated.Value)
+        {
+            if (swap.Value.Equals(new KeyboardShortcut(KeyCode.R, KeyCode.LeftAlt))) swap.Value = defaultSwap;
+            defaultsUpdated.Value = true;
+        }
         save = new[]
         {
             Config.Bind("Клавиши", "Запомнить первый", new KeyboardShortcut(KeyCode.Alpha1, KeyCode.LeftAlt), "Запомнить оружие и щит в руках как первый комплект."),
@@ -30,7 +44,37 @@ public sealed class WeaponSets : BaseUnityPlugin
         left = AccessTools.FieldRefAccess<Humanoid, Item>("m_leftItem");
         hiddenRight = AccessTools.FieldRefAccess<Humanoid, Item>("m_hiddenRightItem");
         hiddenLeft = AccessTools.FieldRefAccess<Humanoid, Item>("m_hiddenLeftItem");
-        new Harmony(Id).PatchAll(typeof(InputPatch));
+        var harmony = new Harmony(Id);
+        harmony.PatchAll();
+        KeepBowBlock(harmony);
+    }
+
+    private void KeepBowBlock(Harmony harmony)
+    {
+        var controls = AccessTools.Method(typeof(Player), nameof(Player.SetControls));
+        var zoomPatch = Harmony.GetPatchInfo(controls)?.Prefixes.FirstOrDefault(patch =>
+            patch.PatchMethod.DeclaringType?.FullName == "Warfare.BowZoom+Player_SetControls_BowZoom");
+        if (zoomPatch == null) return;
+        MethodInfo original = zoomPatch.PatchMethod;
+        warfareControls = AccessTools.MethodDelegate<WarfareControls>(original);
+        var filter = new HarmonyMethod(AccessTools.Method(typeof(WeaponSets), nameof(FilterBowZoom)),
+            zoomPatch.priority, zoomPatch.before, zoomPatch.after);
+        harmony.Patch(controls, prefix: filter);
+        harmony.Unpatch(controls, original);
+    }
+
+    private static void FilterBowZoom(Player __instance, bool attackHold, ref bool block, ref bool blockHold)
+    {
+        var weapon = __instance.GetCurrentWeapon();
+        if (weapon?.m_shared.m_itemType == Item.ItemType.Bow && weapon.m_shared.m_attack.m_bowDraw)
+        {
+            // Let Warfare reset its zoom state while the original inputs reach vanilla bow draw.
+            bool ignoredBlock = false;
+            bool ignoredHold = false;
+            warfareControls(__instance, attackHold, ref ignoredBlock, ref ignoredHold);
+        }
+        else
+            warfareControls(__instance, attackHold, ref block, ref blockHold);
     }
 
     [HarmonyPatch(typeof(Player), "TakeInput")]
@@ -38,17 +82,34 @@ public sealed class WeaponSets : BaseUnityPlugin
     {
         private static void Postfix(Player __instance, bool __result)
         {
-            if (!__result || __instance != Player.m_localPlayer || __instance.InAttack() ||
+            if (!__result || __instance != Player.m_localPlayer || handledFrame == Time.frameCount || __instance.InAttack() ||
                 __instance.InDodge() || __instance.InMinorAction() || __instance.IsDrawingBow() ||
                 __instance.IsAttached() || __instance.IsStaggering()) return;
+            if (lastPlayer != __instance)
+            {
+                lastPlayer = __instance;
+                activeSet = -1;
+            }
             for (int set = 0; set < save.Length; set++)
             {
                 if (!save[set].Value.IsDown()) continue;
+                handledFrame = Time.frameCount;
                 Remember(__instance, set);
                 return;
             }
-            if (swap.Value.IsDown()) Swap(__instance);
+            if (swap.Value.IsDown())
+            {
+                handledFrame = Time.frameCount;
+                Swap(__instance);
+            }
         }
+    }
+
+    [HarmonyPatch(typeof(Player), nameof(Player.UseHotbarItem))]
+    private static class Hotbar
+    {
+        private static bool Prefix(Player __instance) =>
+            __instance != Player.m_localPlayer || handledFrame != Time.frameCount;
     }
 
     private static string Tag(int set) => Id + "." + set;
@@ -71,6 +132,7 @@ public sealed class WeaponSets : BaseUnityPlugin
         main.m_customData[tag] = "weapon";
         if (shield != null) shield.m_customData[tag] = "shield";
         player.AddUniqueKeyValue("valheimru_set_" + set, shield != null ? "shield" : "none");
+        activeSet = set;
         Say(player, $"Комплект {set + 1} сохранён.");
     }
 
@@ -79,16 +141,19 @@ public sealed class WeaponSets : BaseUnityPlugin
 
     private static void Swap(Player player)
     {
-        Item current = right(player) ?? left(player) ?? hiddenRight(player) ?? hiddenLeft(player);
-        int target = HasRole(current, Tag(0), "weapon") ||
-            HasRole(left(player), Tag(0), "weapon") || HasRole(hiddenLeft(player), Tag(0), "weapon") ? 1 : 0;
+        Item current = new[] { right(player), left(player), hiddenRight(player), hiddenLeft(player) }
+            .FirstOrDefault(IsPrimary);
+        bool first = HasRole(current, Tag(0), "weapon");
+        bool second = HasRole(current, Tag(1), "weapon");
+        int target = first && (!second || activeSet != 1) ? 1 : 0;
         var items = player.GetInventory().GetAllItems();
         string tag = Tag(target);
         Item weapon = items.FirstOrDefault(item => HasRole(item, tag, "weapon") && IsPrimary(item));
         Item shield = items.FirstOrDefault(item => HasRole(item, tag, "shield") && IsShield(item));
         bool expectsShield = player.TryGetUniqueKeyValue("valheimru_set_" + target, out string flag) && flag == "shield";
         if (weapon == null || (expectsShield && shield == null) ||
-            !Usable(weapon) || (shield != null && (!Usable(shield) || weapon.IsTwoHanded())))
+            !Usable(weapon) || (shield != null && (!Usable(shield) ||
+                weapon.m_shared.m_itemType is not (Item.ItemType.OneHandedWeapon or Item.ItemType.Torch))))
         {
             Say(player, $"Комплект {target + 1} недоступен. Проверьте оружие и щит в инвентаре.");
             return;
@@ -96,6 +161,8 @@ public sealed class WeaponSets : BaseUnityPlugin
 
         var oldRight = right(player);
         var oldLeft = left(player);
+        var oldHiddenRight = hiddenRight(player);
+        var oldHiddenLeft = hiddenLeft(player);
         player.UnequipItem(oldLeft, false);
         player.UnequipItem(oldRight, false);
         if (!player.EquipItem(weapon, true) || (shield != null && !player.EquipItem(shield, true)))
@@ -104,11 +171,14 @@ public sealed class WeaponSets : BaseUnityPlugin
             player.UnequipItem(weapon, false);
             if (oldRight != null) player.EquipItem(oldRight, false);
             if (oldLeft != null) player.EquipItem(oldLeft, false);
+            hiddenRight(player) = oldHiddenRight;
+            hiddenLeft(player) = oldHiddenLeft;
             Say(player, "Сейчас этот комплект экипировать нельзя.");
             return;
         }
 
         hiddenLeft(player) = hiddenRight(player) = null;
+        activeSet = target;
         Say(player, $"Комплект {target + 1}");
     }
 

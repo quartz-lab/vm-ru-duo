@@ -17,12 +17,12 @@
   {
     "id": "WeaponSets",
     "name": "Комплекты оружия",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "id": "Bedroll",
     "name": "Спальный мешок",
-    "version": "1.0.0"
+    "version": "1.1.1"
   },
   {
     "id": "BackpackRows",
@@ -32,37 +32,37 @@
   {
     "id": "Accessories",
     "name": "Аксессуары",
-    "version": "1.0.0"
+    "version": "1.1.2"
   },
   {
     "id": "Hermes",
     "name": "Наколенники Гермеса",
-    "version": "1.0.0"
+    "version": "1.1.1"
   },
   {
     "id": "Talismans",
     "name": "Талисманы богов",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   {
     "id": "CursedAccessories",
     "name": "Проклятые аксессуары",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   {
     "id": "CombinedAccessories",
     "name": "Объединение аксессуаров",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   {
     "id": "Reforge",
     "name": "Перековка",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "id": "RavenForm",
     "name": "Облик ворона",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   {
     "id": "WeakSpots",
@@ -77,6 +77,6 @@
   {
     "id": "EnemyBanners",
     "name": "Знамёна противников",
-    "version": "1.0.0"
+    "version": "1.1.4"
   }
 ]

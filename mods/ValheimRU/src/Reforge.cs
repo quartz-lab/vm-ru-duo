@@ -13,7 +13,7 @@ using Type = ItemDrop.ItemData.ItemType;
 
 namespace ValheimRU;
 
-[BepInPlugin(Id, "Перековка снаряжения", "1.0.0")]
+[BepInPlugin(Id, "Перековка снаряжения", "1.0.1")]
 [BepInDependency(Jotunn.Main.ModGuid)]
 public sealed class Reforge : BaseUnityPlugin
 {
@@ -141,7 +141,10 @@ public sealed class Reforge : BaseUnityPlugin
         var gui = GUIManager.Instance;
         var root = GUIManager.CustomGUIFront.transform;
         var center = new Vector2(0.5f, 0.5f);
-        openButton = gui.CreateButton("Перековка", root, center, center, new Vector2(-265, -220), 166, 42);
+        var shop = (RectTransform)StoreGui.instance.m_rootPanel.transform;
+        var shopBottom = new Vector2(.5f, 0f);
+        openButton = gui.CreateButton("Перековка", shop, shopBottom, shopBottom, new Vector2(0, -30), 220, 48);
+        openButton.transform.SetAsLastSibling();
         window = gui.CreateWoodpanel(root, center, center, Vector2.zero, 520, 378, true);
         window.SetActive(false);
         TextLine("Перековка снаряжения", 148, 29, gui.ValheimOrange, 450);

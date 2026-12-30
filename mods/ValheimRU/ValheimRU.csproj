@@ -15,6 +15,13 @@
     <Reference Include="$(GaleProfile)/BepInEx/plugins/**/Jotunn.dll;$(GaleProfile)/BepInEx/plugins/**/AdventureBackpacks.dll" Private="false" />
     <Reference Include="$(ModReference1);$(ModReference2)" Private="false" />
   </ItemGroup>
+  <ItemGroup Condition="'$(ModId)' == 'Accessories' or '$(ModId)' == 'Bedroll' or '$(ModId)' == 'RavenForm' or '$(ModId)' == 'EnemyBanners'">
+    <Compile Include="src/ItemArt.cs" />
+    <EmbeddedResource Include="art/*.mesh;art/*.png" Exclude="art/Bedroll*;art/Raven*;art/Banner*" Condition="'$(ModId)' == 'Accessories'" LogicalName="Art.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="art/Bedroll*" Condition="'$(ModId)' == 'Bedroll'" LogicalName="Art.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="art/Raven*" Condition="'$(ModId)' == 'RavenForm'" LogicalName="Art.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="art/BannerMeshy.*;art/BannerRaid_*" Condition="'$(ModId)' == 'EnemyBanners'" LogicalName="Art.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
 
 

@@ -45,12 +45,12 @@ $catalog = @{
     PotionKeys = @{ Display='Клавиши зелий'; Text='Три настраиваемые клавиши зелий с обычными ограничениями Valheim.' }
     WasteBurner = @{ Display='Мусоросжигатель'; Text='Недорогое строение для безвозвратного уничтожения предметов.'; Deps=@($jotunn) }
     Bedroll = @{ Display='Спальный мешок'; Text='Разборное место для ночлега у костра без изменения точки возрождения.'; Deps=@($jotunn) }
-    WeaponSets = @{ Display='Комплекты оружия'; Text='Запоминание и смена двух комплектов оружия и щита.' }
+    WeaponSets = @{ Display='Комплекты оружия'; Text='Два комплекта оружия и щита. Отмена натяжения лука правой кнопкой мыши.' }
     BackpackRows = @{ Display='Рюкзак в инвентаре'; Text='Строки основного инвентаря от Adventure Backpacks.'; Deps=@($backpack) }
-    Accessories = @{ Display='Аксессуары'; Text='Дополнительные слоты и рецепты аксессуаров.'; Deps=@($jotunn) }
-    Hermes = @{ Display='Наколенники Гермеса'; Text='Постепенное ускорение бега и отдельный аксессуар для прыжков.'; Deps=@($jotunn); Local=@('Accessories') }
+    Accessories = @{ Display='Аксессуары'; Text='Два аксессуара можно надеть прямо из инвентаря.'; Deps=@($jotunn) }
+    Hermes = @{ Display='Наколенники Гермеса'; Text='Разгон во время бега, усиленный прыжок и защита от падения.'; Deps=@($jotunn); Local=@('Accessories') }
     Talismans = @{ Display='Талисманы богов'; Text='Спасение Одина и невидимость Локи.'; Deps=@($jotunn); Local=@('Accessories') }
-    CursedAccessories = @{ Display='Проклятые аксессуары'; Text='Большая сила ценой здоровья.'; Deps=@($jotunn); Local=@('Accessories') }
+    CursedAccessories = @{ Display='Проклятые аксессуары'; Text='Проклятое стекло, Кость берсерка и Напёрсток кровавой тетивы.'; Deps=@($jotunn); Local=@('Accessories') }
     CombinedAccessories = @{ Display='Объединение аксессуаров'; Text='Один слот для ускорения и высокого прыжка.'; Deps=@($jotunn); Local=@('Accessories','Hermes') }
     Reforge = @{ Display='Перековка'; Text='Случайные свойства снаряжения у торговца.'; Deps=@($jotunn) }
     WeakSpots = @{ Display='Слабые места'; Text='Повышенный урон при точных попаданиях.' }

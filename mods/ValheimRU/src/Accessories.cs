@@ -2,37 +2,31 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx;
-using BepInEx.Configuration;
 using HarmonyLib;
 using Jotunn.Configs;
 using Jotunn.Entities;
 using Jotunn.Managers;
 using Jotunn.Utils;
-using UnityEngine;
-using UnityEngine.UI;
 using Item = ItemDrop.ItemData;
 
 namespace ValheimRU;
 
-[BepInPlugin(Id, "Слоты аксессуаров", "1.0.0")]
+[BepInPlugin(Id, "Аксессуары", "1.1.2")]
 [BepInDependency(Jotunn.Main.ModGuid)]
+[BepInDependency("goldenrevolver.quick_stack_store", BepInDependency.DependencyFlags.SoftDependency)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public sealed class Accessories : BaseUnityPlugin
 {
     public const string Id = "valheimru.accessories";
-    private const string SlotTag = Id + ".slot";
+    private const string LegacySlot = Id + ".slot";
+    private const int Limit = 2;
     private static readonly Dictionary<string, Definition> Definitions = new(StringComparer.Ordinal);
-    private static ConfigEntry<int> slots;
-    private static GameObject panel;
-    private static Text[] labels;
-    private static Image[] icons;
-    private static UITooltip[] tooltips;
-    private float nextRefresh;
+    private static Action<Humanoid, Item> triggerEquipEffect;
 
     public sealed class Definition
     {
         public string Prefab { get; set; }
-        public string Model { get; set; }
+        public string Art { get; set; }
         public string Name { get; set; }
         public string Description { get; set; }
         public string Station { get; set; } = "piece_workbench";
@@ -46,38 +40,31 @@ public sealed class Accessories : BaseUnityPlugin
     }
 
     public static bool IsAccessory(Item item) =>
-        item?.m_dropPrefab && Definitions.ContainsKey(item.m_dropPrefab.name);
-
-    private static string SlotValue(Player player, int slot) =>
-        Game.instance.GetPlayerProfile().GetPlayerID() + "/" + slot;
-
-    public static Item GetEquipped(Player player, int slot)
-    {
-        if (!player || player != Player.m_localPlayer || !Game.instance) return null;
-        string value = SlotValue(player, slot);
-        return player.GetInventory().GetAllItems().FirstOrDefault(item =>
-            IsAccessory(item) && item.m_customData.TryGetValue(SlotTag, out string tag) && tag == value);
-    }
+        item?.m_dropPrefab && Definitions.ContainsKey(Utils.GetPrefabName(item.m_dropPrefab));
 
     public static bool Has(Player player, string ability)
     {
-        for (int slot = 0; player && slots != null && slot < SlotCount; slot++)
+        if (!player || player != Player.m_localPlayer) return false;
+        foreach (var item in player.GetInventory().GetAllItems())
         {
-            Item equipped = GetEquipped(player, slot);
-            if (equipped != null && Array.IndexOf(Definitions[equipped.m_dropPrefab.name].Effects, ability) >= 0)
+            if (item.m_equipped && IsAccessory(item) &&
+                Array.IndexOf(Definitions[Utils.GetPrefabName(item.m_dropPrefab)].Effects, ability) >= 0)
                 return true;
         }
 
         return false;
     }
 
-    public static int SlotCount => Mathf.Clamp(slots.Value, 1, 4);
-
     private void Awake()
     {
-        slots = Config.Bind("Инвентарь", "Слоты аксессуаров", 2, "От 1 до 4. Для изменения размещения панели перезапустите игру.");
+        triggerEquipEffect = AccessTools.MethodDelegate<Action<Humanoid, Item>>(
+            AccessTools.Method(typeof(Humanoid), "TriggerEquipEffect"));
         PrefabManager.OnVanillaPrefabsAvailable += AddItems;
-        new Harmony(Id).PatchAll();
+        var harmony = new Harmony(Id);
+        harmony.PatchAll();
+        var store = AccessTools.Method("QuickStackStore.StoreTakeAllModule:ShouldStoreItem");
+        if (store != null)
+            harmony.Patch(store, postfix: new HarmonyMethod(AccessTools.Method(typeof(Accessories), nameof(KeepEquipped))));
     }
 
     private static void AddItems()
@@ -90,16 +77,21 @@ public sealed class Accessories : BaseUnityPlugin
                 Description = definition.Description,
                 CraftingStation = definition.Station,
                 Requirements = definition.Recipe,
-                Weight = 0.3f
+                Weight = 0.3f,
+                Icons = new[] { ItemArt.Icon(definition.Art) }
             };
-            var item = new CustomItem(definition.Prefab, definition.Model, config);
+            var item = new CustomItem(definition.Prefab, "Amber", config);
+            ItemArt.ReplaceItem(item.ItemPrefab, definition.Art);
+            item.ItemDrop.m_autoDestroy = false;
             var shared = item.ItemDrop.m_itemData.m_shared;
             shared.m_itemType = Item.ItemType.Misc;
             shared.m_maxStackSize = 1;
             shared.m_maxQuality = 1;
+            shared.m_equipDuration = 1f;
             shared.m_equipStatusEffect = null;
             shared.m_setStatusEffect = null;
             shared.m_setSize = 0;
+            shared.m_value = 0;
             shared.m_questItem = false;
             shared.m_teleportable = true;
             if (!Jotunn.Managers.ItemManager.Instance.AddItem(item)) throw new InvalidOperationException(definition.Name);
@@ -107,109 +99,108 @@ public sealed class Accessories : BaseUnityPlugin
         PrefabManager.OnVanillaPrefabsAvailable -= AddItems;
     }
 
-    private static void Toggle(Player player, Item item)
+    private static void KeepEquipped(Item item, ref bool __result)
     {
-        if (Enumerable.Range(0, SlotCount).Any(slot => GetEquipped(player, slot) == item))
-        {
-            item.m_customData.Remove(SlotTag);
-            Say(player, "Аксессуар снят.");
-            return;
-        }
-        for (int slot = 0; slot < SlotCount; slot++)
-        {
-            if (GetEquipped(player, slot) != null) continue;
-            item.m_customData[SlotTag] = SlotValue(player, slot);
-            Say(player, "Аксессуар надет.");
-            return;
-        }
-        Say(player, "Снимите один из надетых аксессуаров.");
+        if (IsAccessory(item) && item.m_equipped) __result = false;
     }
 
-    private static void Say(Player player, string text) => player.Message(MessageHud.MessageType.Center, text);
+    private static bool HasRoom(Player player) =>
+        player.GetInventory().GetAllItems().Count(item => item.m_equipped && IsAccessory(item)) < Limit;
 
-    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.UseItem))]
-    private static class Use
+    private static void ShowLimit(Player player) =>
+        player.Message(MessageHud.MessageType.Center, "Можно надеть только два аксессуара. Сначала снимите один из них.");
+
+    [HarmonyPatch(typeof(Item), nameof(Item.IsEquipable))]
+    private static class Equipable
     {
-        private static bool Prefix(Humanoid __instance, Inventory inventory, Item item)
+        private static void Postfix(Item __instance, ref bool __result)
         {
-            if (__instance is not Player player || player != Player.m_localPlayer || !IsAccessory(item))
+            if (!__result && IsAccessory(__instance)) __result = true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), "ToggleEquipped")]
+    private static class StartEquip
+    {
+        private static bool Prefix(Player __instance, Item item, ref bool __result)
+        {
+            if (!IsAccessory(item) || item.m_equipped || __instance.IsEquipActionQueued(item) || HasRoom(__instance))
                 return true;
-            var carried = player.GetInventory();
-            if ((inventory == null || inventory == carried) && carried.ContainsItem(item))
-                Toggle(player, item);
+            ShowLimit(__instance);
+            __result = true;
             return false;
         }
     }
 
-    [HarmonyPatch(typeof(Inventory), nameof(Inventory.RemoveItem), new[] { typeof(Item) })]
-    private static class Remove
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.EquipItem))]
+    private static class FinishEquip
     {
-        private static void Postfix(Inventory __instance, Item item, bool __result)
+        private static bool Prefix(Humanoid __instance, Item item, bool triggerEquipEffects, ref bool __result)
         {
-            if (__result && __instance == Player.m_localPlayer?.GetInventory() && IsAccessory(item))
-                item.m_customData.Remove(SlotTag);
-        }
-    }
-
-    private void Update()
-    {
-        var player = Player.m_localPlayer;
-        bool show = player && InventoryGui.IsVisible() && !StoreGui.IsVisible() && GUIManager.CustomGUIFront;
-        if (!show)
-        {
-            if (panel && panel.activeSelf) panel.SetActive(false);
-            return;
-        }
-        if (!panel) CreatePanel();
-        if (!panel.activeSelf) panel.SetActive(true);
-        if (Time.unscaledTime < nextRefresh) return;
-        nextRefresh = Time.unscaledTime + 0.15f;
-        for (int slot = 0; slot < labels.Length; slot++)
-        {
-            Item item = slot < SlotCount ? GetEquipped(player, slot) : null;
-            labels[slot].text = item == null ? "Свободный слот" : Localization.instance.Localize(item.m_shared.m_name);
-            icons[slot].sprite = item?.GetIcon();
-            icons[slot].enabled = icons[slot].sprite != null;
-            tooltips[slot].m_text = item == null ? "Нажмите правой кнопкой мыши на аксессуаре в сумке." : Localization.instance.Localize(item.m_shared.m_description) + "\nЩёлкните, чтобы снять.";
-        }
-    }
-
-    private static void CreatePanel()
-    {
-        var gui = GUIManager.Instance;
-        var anchor = new Vector2(0.5f, 0.1f);
-        panel = gui.CreateWoodpanel(GUIManager.CustomGUIFront.transform, anchor, anchor,
-            new Vector2(0, 0), 370, 56 + SlotCount * 38, true);
-        var titleAnchor = new Vector2(0.5f, 1f);
-        gui.CreateText("Аксессуары", panel.transform, titleAnchor, titleAnchor, new Vector2(0, -22),
-            gui.AveriaSerifBold, 21, gui.ValheimOrange, true, Color.black, 310, 35, false)
-            .GetComponent<Text>().alignment = TextAnchor.MiddleCenter;
-        labels = new Text[SlotCount];
-        icons = new Image[SlotCount];
-        tooltips = new UITooltip[SlotCount];
-        for (int slot = 0; slot < SlotCount; slot++)
-        {
-            int capturedSlot = slot;
-            var position = new Vector2(0, -54 - 38 * slot);
-            var button = gui.CreateButton("Свободный слот", panel.transform, titleAnchor, titleAnchor, position, 286, 34);
-            labels[slot] = button.GetComponentInChildren<Text>();
-            var iconObject = new GameObject("Значок", typeof(RectTransform), typeof(Image));
-            iconObject.transform.SetParent(button.transform, false);
-            var rect = (RectTransform)iconObject.transform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0, 0.5f);
-            rect.anchoredPosition = new Vector2(24, 0);
-            rect.sizeDelta = new Vector2(26, 26);
-            icons[slot] = iconObject.GetComponent<Image>();
-            icons[slot].raycastTarget = false;
-            var tooltip = button.GetComponent<UITooltip>() ?? button.AddComponent<UITooltip>();
-            tooltips[slot] = tooltip;
-            tooltip.m_text = "Щёлкните, чтобы снять аксессуар. Надеть можно правой кнопкой мыши в инвентаре.";
-            button.GetComponent<Button>().onClick.AddListener(() =>
+            if (__instance is not Player player || !IsAccessory(item)) return true;
+            __result = false;
+            if (!player.GetInventory().ContainsItem(item)) return false;
+            if (item.m_equipped)
             {
-                var player = Player.m_localPlayer;
-                Item item = GetEquipped(player, capturedSlot);
-                if (item != null) Toggle(player, item);
-            });
+                __result = true;
+                return false;
+            }
+            if (player.IsDead() || player.IsTeleporting() || player.InAttack() || player.InDodge() ||
+                (player.IsSwimming() && !player.IsOnGround())) return false;
+            if (!HasRoom(player))
+            {
+                if (triggerEquipEffects) ShowLimit(player);
+                return false;
+            }
+            item.m_equipped = true;
+            if (triggerEquipEffects) triggerEquipEffect(player, item);
+            __result = true;
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.IsItemEquiped))]
+    private static class IsEquipped
+    {
+        private static void Postfix(Humanoid __instance, Item item, ref bool __result)
+        {
+            if (!__result && __instance is Player player && item?.m_equipped == true && IsAccessory(item))
+                __result = player.GetInventory().ContainsItem(item);
+        }
+    }
+
+    [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.UnequipAllItems))]
+    private static class ClearEquipment
+    {
+        private static void Postfix(Humanoid __instance)
+        {
+            if (__instance is not Player player) return;
+            foreach (var item in player.GetInventory().GetAllItems())
+                if (item.m_equipped && IsAccessory(item)) player.UnequipItem(item, triggerEquipEffects: false);
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), nameof(Player.OnSpawned))]
+    private static class Migrate
+    {
+        private static void Postfix(Player __instance)
+        {
+            if (__instance != Player.m_localPlayer || !Game.instance) return;
+            var items = __instance.GetInventory().GetAllItems().Where(IsAccessory).ToArray();
+            var equipped = items.Where(item => item.m_equipped).Take(Limit).ToHashSet();
+            string owner = Game.instance.GetPlayerProfile().GetPlayerID() + "/";
+            for (int slot = 0; slot < 4 && equipped.Count < Limit; slot++)
+            {
+                string value = owner + slot;
+                var legacy = items.FirstOrDefault(item =>
+                    item.m_customData.TryGetValue(LegacySlot, out var saved) && saved == value);
+                if (legacy != null) equipped.Add(legacy);
+            }
+            foreach (var item in items)
+            {
+                item.m_equipped = equipped.Contains(item);
+                item.m_customData.Remove(LegacySlot);
+            }
         }
     }
 }

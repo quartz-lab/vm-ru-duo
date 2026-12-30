@@ -5,13 +5,12 @@ using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
-using Jotunn.Managers;
 using Jotunn.Utils;
 using UnityEngine;
 
 namespace ValheimRU;
 
-[BepInPlugin(Id, "Облик ворона", "1.0.0")]
+[BepInPlugin(Id, "Облик ворона", "1.1.0")]
 [BepInDependency(Jotunn.Main.ModGuid)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public sealed class RavenForm : BaseUnityPlugin
@@ -33,18 +32,25 @@ public sealed class RavenForm : BaseUnityPlugin
     private static Vector3 lastSafeGround;
     private static Quaternion returnRotation;
     private static float endTime;
+    private static float liftedAt;
     private static float landStart;
     private static float originalSpeed;
     private static float originalFast;
-    private static bool originalFlying;
+    private static bool originalGravity;
+    private static bool restoreHands;
     private static bool landing;
-    private static GameObject modelPrefab;
+    private static bool airborne;
+    private static int handledFrame = -1;
+    private static long cooldown;
+    private static Action<Humanoid, bool, bool> showHands;
     private static readonly Dictionary<Player, BirdVisual> Birds = new();
     private float scanAt;
 
     private sealed class BirdVisual
     {
         public GameObject Model;
+        public Transform LeftWing;
+        public Transform RightWing;
         public readonly HashSet<Renderer> Hidden = new();
     }
 
@@ -59,25 +65,23 @@ public sealed class RavenForm : BaseUnityPlugin
         view = AccessTools.FieldRefAccess<Character, ZNetView>("m_nview");
         body = AccessTools.FieldRefAccess<Character, Rigidbody>("m_body");
         peak = AccessTools.FieldRefAccess<Character, float>("m_maxAirAltitude");
+        showHands = AccessTools.MethodDelegate<Action<Humanoid, bool, bool>>(
+            AccessTools.Method(typeof(Humanoid), "ShowHandItems"));
         new Harmony(Id).PatchAll();
-    }
-
-    private static GameObject GetModel()
-    {
-        if (modelPrefab) return modelPrefab;
-        var source = new[] { "Raven", "Raven2", "Hugin", "Munin", "Ravens_TW" }
-            .Select(name => PrefabManager.Instance.GetPrefab(name))
-            .FirstOrDefault(prefab => prefab && prefab.GetComponent<Raven>());
-        if (!source) return null;
-        return modelPrefab = AccessTools.Field(typeof(Raven), "m_visual")?.GetValue(source.GetComponent<Raven>()) as GameObject;
     }
 
     private static void StartFlight(Player player)
     {
         if (!ZNet.instance || !player.IsOwner() || !player.IsOnGround() || player.IsAttached() ||
-            player.IsSwimming() || player.InInterior() || player.InAttack() || player.IsEncumbered()) return;
+            player.IsSwimming() || player.InInterior() || player.InAttack() || player.IsDrawingBow() ||
+            player.IsEncumbered() || player.IsFlying() || player.IsDebugFlying() || !player.CanMove())
+        {
+            player.Message(MessageHud.MessageType.Center, "Для взлёта встаньте на землю под открытым небом.");
+            return;
+        }
         var zdo = view(player)?.GetZDO();
-        if (zdo == null || !GetModel()) return;
+        var rigidbody = body(player);
+        if (zdo == null || !rigidbody) return;
         long now = ZNet.instance.GetTime().Ticks;
         if (player.TryGetUniqueKeyValue(CooldownKey, out string value) &&
             long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long next) && next > now)
@@ -86,43 +90,54 @@ public sealed class RavenForm : BaseUnityPlugin
                 $"Облик ворона восстановится через {Math.Ceiling(TimeSpan.FromTicks(next - now).TotalSeconds)} с.");
             return;
         }
+        const float lift = 1.65f;
+        if (rigidbody.SweepTest(Vector3.up, out _, lift + .3f, QueryTriggerInteraction.Ignore))
+        {
+            player.Message(MessageHud.MessageType.Center, "Для взлёта нужно больше места над головой.");
+            return;
+        }
 
         float time = Mathf.Clamp(duration.Value, 6, 90);
-        long usableAt = now + TimeSpan.FromSeconds(Math.Max(time, Mathf.Clamp(interval.Value, 30, 1800))).Ticks;
-        player.AddUniqueKeyValue(CooldownKey, usableAt.ToString(CultureInfo.InvariantCulture));
-        zdo.Set(FlyingFlag, now + TimeSpan.FromSeconds(time + 18).Ticks);
+        cooldown = now + TimeSpan.FromSeconds(Math.Max(time, Mathf.Clamp(interval.Value, 30, 1800))).Ticks;
+        UpdateModel(player);
         flyer = player;
+        airborne = false;
         landing = false;
-        endTime = Time.time + time;
+        liftedAt = Time.time;
+        endTime = liftedAt + time;
         returnPoint = player.transform.position;
         lastSafeGround = returnPoint;
         returnRotation = player.transform.rotation;
-        originalFlying = player.m_flying;
+        originalGravity = rigidbody.useGravity;
         originalSpeed = player.m_flySlowSpeed;
         originalFast = player.m_flyFastSpeed;
         player.m_flySlowSpeed = Mathf.Clamp(speed.Value, 7, 28);
         player.m_flyFastSpeed = player.m_flySlowSpeed;
         player.m_flying = true;
-        body(player).useGravity = false;
-        player.HideHandItems();
-        body(player).position = player.transform.position + 1.4f * Vector3.up;
-        body(player).linearVelocity = Vector3.up * 3f;
-        player.Message(MessageHud.MessageType.Center, "Облик ворона");
+        player.m_autoRun = false;
+        rigidbody.useGravity = false;
+        restoreHands = player.HideHandItems(animation: false);
+        rigidbody.position = returnPoint + lift * Vector3.up;
+        rigidbody.linearVelocity = Vector3.zero;
+        peak(player) = rigidbody.position.y;
     }
 
-    private static void Finish(Player player)
+    private static void Finish(Player player, bool failed = false)
     {
         if (!player) return;
         view(player)?.GetZDO()?.Set(FlyingFlag, 0L);
-        player.m_flying = originalFlying;
+        player.m_flying = false;
         player.m_flySlowSpeed = originalSpeed;
         player.m_flyFastSpeed = originalFast;
-        body(player).useGravity = !originalFlying;
+        body(player).useGravity = originalGravity;
         body(player).linearVelocity = Vector3.zero;
+        if (failed) body(player).position = returnPoint;
         peak(player) = player.transform.position.y;
         flyer = null;
         landing = false;
-        player.Message(MessageHud.MessageType.TopLeft, "Вы снова в человеческом облике.");
+        if (Birds.TryGetValue(player, out var bird)) RestoreModel(player, bird);
+        if (restoreHands && !player.IsDead()) showHands(player, false, false);
+        player.Message(MessageHud.MessageType.TopLeft, failed ? "Взлёт не удался." : "Вы снова в человеческом облике.");
     }
 
     private void Update()
@@ -136,11 +151,29 @@ public sealed class RavenForm : BaseUnityPlugin
             else
             {
                 Vector3 position = flyer.transform.position;
+                if (!airborne && Time.time >= liftedAt + .25f)
+                {
+                    if (flyer.IsOnGround() || position.y < returnPoint.y + .7f || !flyer.IsFlying())
+                    {
+                        Finish(flyer, failed: true);
+                        return;
+                    }
+                    var state = view(flyer)?.GetZDO();
+                    if (state == null || !ZNet.instance)
+                    {
+                        Finish(flyer, failed: true);
+                        return;
+                    }
+                    state.Set(FlyingFlag, ZNet.instance.GetTime().AddSeconds(endTime - liftedAt + 18).Ticks);
+                    flyer.AddUniqueKeyValue(CooldownKey, cooldown.ToString(CultureInfo.InvariantCulture));
+                    airborne = true;
+                    flyer.Message(MessageHud.MessageType.Center, "Облик ворона");
+                }
                 bool canLand = Ground(position, out float floor);
                 if (canLand && position.y - floor <= 12)
                     lastSafeGround = new Vector3(position.x, floor + 0.6f, position.z);
                 if (Time.time >= endTime) BeginLanding();
-                if (landing && canLand && position.y - floor <= 1.15f)
+                if (landing && canLand && position.y - floor <= .25f)
                 {
                     Finish(flyer);
                 }
@@ -153,13 +186,25 @@ public sealed class RavenForm : BaseUnityPlugin
             }
         }
 
+        foreach (var pair in Birds)
+        {
+            if (!pair.Key) continue;
+            var bird = pair.Value;
+            float motion = Mathf.Clamp01(pair.Key.GetVelocity().magnitude / 19f);
+            float beat = Mathf.Sin(Time.time * Mathf.Lerp(16f, 9f, motion));
+            float angle = beat * Mathf.Lerp(42f, 29f, motion) - 7f;
+            bird.LeftWing.localRotation = Quaternion.Euler(0, 0, angle);
+            bird.RightWing.localRotation = Quaternion.Euler(0, 0, -angle);
+            bird.Model.transform.localRotation = Quaternion.Euler(6f + pair.Key.GetVelocity().y * -1.3f, 0, 0);
+        }
+
         if (Time.unscaledTime < scanAt) return;
         scanAt = Time.unscaledTime + 0.2f;
         if (!ZNet.instance) return;
         long now = ZNet.instance.GetTime().Ticks;
         foreach (var player in Player.GetAllPlayers())
         {
-            if (player && (view(player)?.GetZDO()?.GetLong(FlyingFlag) ?? 0L) > now && !player.IsDead())
+            if (player && (player == flyer || (view(player)?.GetZDO()?.GetLong(FlyingFlag) ?? 0L) > now) && !player.IsDead())
                 UpdateModel(player);
             else if (!ReferenceEquals(player, null) && Birds.TryGetValue(player, out var inactive))
                 RestoreModel(player, inactive);
@@ -172,13 +217,13 @@ public sealed class RavenForm : BaseUnityPlugin
     {
         floor = 0f;
         return ZoneSystem.instance && !Character.InInterior(position) &&
-            ZoneSystem.instance.GetSolidHeight(position + 1.5f * Vector3.up, out floor, 150) &&
+            ZoneSystem.instance.FindFloor(position, out floor) && floor <= position.y + .10f &&
             floor >= ZoneSystem.c_WaterLevel + 0.15f;
     }
 
     private static void BeginLanding()
     {
-        if (landing) return;
+        if (!airborne || landing) return;
         landing = true;
         landStart = Time.time;
     }
@@ -187,41 +232,20 @@ public sealed class RavenForm : BaseUnityPlugin
     {
         if (!Birds.TryGetValue(player, out var bird))
         {
-            var template = GetModel();
-            if (!template) return;
             var holder = new GameObject("Облик ворона");
-            holder.SetActive(false);
             holder.transform.SetParent(player.transform, false);
-            holder.transform.localPosition = new Vector3(0, 0.4f, 0);
-            var model = Instantiate(template, holder.transform, false);
-            model.SetActive(true);
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localScale *= 1.35f;
-            foreach (var component in model.GetComponentsInChildren<Component>(true))
-            {
-                if (component is Transform or Renderer or MeshFilter or Animator or LODGroup) continue;
-                if (component is Behaviour behaviour) behaviour.enabled = false;
-                if (component is Collider collider) collider.enabled = false;
-                Destroy(component);
-            }
-            holder.SetActive(true);
-            foreach (var animator in model.GetComponentsInChildren<Animator>(true))
-                foreach (var parameter in animator.parameters)
-                    if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name.IndexOf("fly", StringComparison.OrdinalIgnoreCase) >= 0)
-                        animator.SetBool(parameter.nameHash, true);
-            bird = new BirdVisual { Model = holder };
+            holder.transform.localPosition = new Vector3(0, .88f, 0);
+            holder.transform.localScale = Vector3.one * 1.12f;
+            ItemArt.Add(holder, "Raven");
+            var left = ItemArt.Add(holder, "RavenWingL").transform;
+            var right = ItemArt.Add(holder, "RavenWingR").transform;
+            left.localPosition = new Vector3(-.085f, .07f, .025f);
+            right.localPosition = new Vector3(.085f, .07f, .025f);
+            bird = new BirdVisual { Model = holder, LeftWing = left, RightWing = right };
             Birds.Add(player, bird);
         }
 
-        foreach (var renderer in player.GetVisual().GetComponentsInChildren<SkinnedMeshRenderer>(true))
-        {
-            if (!renderer.forceRenderingOff && !renderer.transform.IsChildOf(bird.Model.transform))
-            {
-                bird.Hidden.Add(renderer);
-                renderer.forceRenderingOff = true;
-            }
-        }
-        foreach (var renderer in player.GetVisual().GetComponentsInChildren<MeshRenderer>(true))
+        foreach (var renderer in player.GetVisual().GetComponentsInChildren<Renderer>(true))
         {
             if (!renderer.forceRenderingOff && !renderer.transform.IsChildOf(bird.Model.transform))
             {
@@ -243,7 +267,9 @@ public sealed class RavenForm : BaseUnityPlugin
     {
         private static void Postfix(Player __instance, bool __result)
         {
-            if (!__result || __instance != Player.m_localPlayer || !toggle.Value.IsDown()) return;
+            if (!__result || __instance != Player.m_localPlayer || handledFrame == Time.frameCount ||
+                !toggle.Value.IsDown()) return;
+            handledFrame = Time.frameCount;
             if (flyer == __instance) BeginLanding();
             else StartFlight(__instance);
         }
@@ -253,10 +279,12 @@ public sealed class RavenForm : BaseUnityPlugin
     private static class FlightControl
     {
         private static void Prefix(Player __instance, ref bool attack, ref bool attackHold, ref bool secondaryAttack,
-            ref bool secondaryAttackHold, ref bool jump, ref bool crouch, ref bool dodge)
+            ref bool secondaryAttackHold, ref bool jump, ref bool crouch, ref bool dodge, ref bool block,
+            ref bool blockHold, ref bool autoRun)
         {
             if (__instance != flyer) return;
-            attack = attackHold = secondaryAttack = secondaryAttackHold = jump = crouch = dodge = false;
+            attack = attackHold = secondaryAttack = secondaryAttackHold = jump = crouch = dodge =
+                block = blockHold = autoRun = false;
         }
     }
 
@@ -278,7 +306,7 @@ public sealed class RavenForm : BaseUnityPlugin
                 ___m_moveDir = Vector3.zero;
                 return;
             }
-            if (!ZNetScene.instance.IsAreaReady(position + ___m_moveDir * 8))
+            if (!ZNetScene.instance || !ZNetScene.instance.IsAreaReady(position + ___m_moveDir * 8))
                 ___m_moveDir = Vector3.zero;
             bool canClimb = position.y < 680;
             float altitude = !canClimb ? 0f : InputHeld(up.Value, "JoyJump") ? 0.55f : 0f;

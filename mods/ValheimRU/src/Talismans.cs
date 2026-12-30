@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace ValheimRU;
 
-[BepInPlugin(Id, "Талисманы богов", "1.0.0")]
+[BepInPlugin(Id, "Талисманы богов", "1.1.0")]
 [BepInDependency(Accessories.Id)]
 [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
 public sealed class Talismans : BaseUnityPlugin
@@ -42,14 +42,14 @@ public sealed class Talismans : BaseUnityPlugin
         view = AccessTools.FieldRefAccess<Character, ZNetView>("m_nview");
         Accessories.Register(new Accessories.Definition
         {
-            Prefab = "ValheimRU_OdinTotem", Model = "TrophyEikthyr", Name = "Тотем Одина",
+            Prefab = "ValheimRU_OdinTotem", Art = "OdinTotem", Name = "Тотем Одина",
             Description = "Отводит смертельный удар, возвращает часть здоровья и ненадолго защищает. Один раз за десять игровых суток.",
             Recipe = new[] { new RequirementConfig("Silver", 8), new RequirementConfig("TrophyEikthyr", 1), new RequirementConfig("Thunderstone", 1) },
             Effects = new[] { Odin }
         });
         Accessories.Register(new Accessories.Definition
         {
-            Prefab = "ValheimRU_LokiTalisman", Model = "SilverNecklace", Name = "Талисман Локи",
+            Prefab = "ValheimRU_LokiTalisman", Art = "LokiTalisman", Name = "Талисман Локи",
             Description = "Прячет от зрения и слуха противников. Атака снимает покров. Клавиша задаётся в настройках.",
             Recipe = new[] { new RequirementConfig("Silver", 5), new RequirementConfig("TrophyWraith", 1), new RequirementConfig("SurtlingCore", 2) },
             Effects = new[] { Loki }
