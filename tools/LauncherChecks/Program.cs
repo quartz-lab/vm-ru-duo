@@ -25,6 +25,16 @@ if (args is ["--update-test", var executable, var version])
 }
 
 var cacheRoot = Path.Combine(Path.GetTempPath(), "vmru-check-" + Guid.NewGuid().ToString("N"));
+new PackChannel("pack-1.4.2-123456abcdef", ["pack-1.4.1-abcdef123456", "v1.4.0"]).Validate();
+Check(PackChannel.VersionOf("pack-1.4.2-123456abcdef") == "1.4.2" &&
+    PackSnapshot.NextVersion("1.4.2") == "1.4.3", "Pack updates and rollbacks advance independently.");
+Check(!PackChannel.IsReleaseTag("pack-1.4.2-../../v1.4.0"), "Rejected an invalid channel tag.");
+Check(PackSnapshot.GaleDestination("wrapper/plugins/folder/mod.dll", "Author-Package") ==
+    "BepInEx/plugins/Author-Package/folder/mod.dll", "Mapped Gale's flattened plugin directory.");
+Check(PackSnapshot.GaleDestination("wrapper/config/settings.cfg", "Author-Package") ==
+    "BepInEx/config/settings.cfg", "Mapped Gale's shared config directory.");
+Check(PackSnapshot.GaleDestination("BepInExPack/BepInEx/core/BepInEx.dll", "denikson-BepInExPack_Valheim") ==
+    "BepInEx/core/BepInEx.dll", "Mapped Gale's Valheim BepInEx package.");
 var listener = new TcpListener(IPAddress.Loopback, 0);
 listener.Start();
 var port = ((IPEndPoint)listener.LocalEndpoint).Port;

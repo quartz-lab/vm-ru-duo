@@ -73,7 +73,7 @@ internal static partial class Storage
         {
             if (!packages.Add(package.Id) || package.Gale.ValueKind != JsonValueKind.Object ||
                 !package.Gale.GetProperty("enabled").GetBoolean() || package.SizeBytes is <= 0 ||
-                package.Url is not null && (!PackageUrl().IsMatch(package.Url) ||
+                package.Url is not null && (!IsPackageUrl(package.Url) ||
                     !Digest().IsMatch(package.Sha256 ?? "")))
                 throw new InvalidDataException("Недопустимый пакет в манифесте.");
         }
@@ -115,10 +115,13 @@ internal static partial class Storage
             throw new InvalidDataException("Состав сборки не включает BepInEx.");
     }
 
-    private static bool AllowedTarget(string path) =>
+    internal static bool IsPackageUrl(string url) => PackageUrl().IsMatch(url);
+
+    internal static bool AllowedTarget(string path) =>
         path.StartsWith("BepInEx/plugins/", StringComparison.Ordinal) ||
         path.StartsWith("BepInEx/patchers/", StringComparison.Ordinal) ||
         path.StartsWith("BepInEx/core/", StringComparison.Ordinal) ||
+        path.StartsWith("BepInEx/monomod/", StringComparison.Ordinal) ||
         path.StartsWith("BepInEx/config/", StringComparison.Ordinal) ||
         path.StartsWith("doorstop_libs/", StringComparison.Ordinal) ||
         path is ".doorstop_version" or "winhttp.dll" or "doorstop_config.ini" or

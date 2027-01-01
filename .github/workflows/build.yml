@@ -1,6 +1,7 @@
 name: Build launcher
 on:
   push:
+    branches-ignore: [pack-channel]
   pull_request:
   workflow_dispatch:
 

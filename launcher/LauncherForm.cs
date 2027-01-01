@@ -29,6 +29,12 @@ internal sealed partial class LauncherForm : Form
     private readonly SceneTitle title = new();
     private readonly PlayButton play;
     private readonly Button terminal;
+    private readonly Button developer;
+    private readonly FlowLayoutPanel footerButtons = new()
+    {
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new(16, 0, 0, 0)
+    };
+    private static string DeveloperPreference => Path.Combine(Diagnostics.Root, "developer-mode");
     private readonly Button update;
     private readonly Label statusText;
     private readonly Label metrics;
@@ -47,7 +53,7 @@ internal sealed partial class LauncherForm : Form
     private int notesHeight;
     private readonly string bundledTag;
 
-    internal LauncherForm(bool resume, bool previous)
+    internal LauncherForm(bool resume, bool previous, bool showDeveloper = false)
     {
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
@@ -93,6 +99,17 @@ internal sealed partial class LauncherForm : Form
         terminal.AccessibleName = "Открыть журнал запуска";
         terminal.MinimumSize = new Size(48, 34);
         terminal.Click += (_, _) => ToggleLog();
+        developer = MakeButton("Для разработчика");
+        developer.Margin = new Padding(0, 1, 8, 0);
+        developer.Visible = showDeveloper || File.Exists(DeveloperPreference);
+        developer.Click += (_, _) =>
+        {
+            if (busy || closing) return;
+            using var form = new DeveloperForm();
+            form.ShowDialog(this);
+            _ = CheckPackNewsAsync();
+        };
+        if (showDeveloper) SetDeveloperPreference(true);
         var footer = BuildFooter();
         console = BuildConsole();
         console.Visible = false;
@@ -130,6 +147,7 @@ internal sealed partial class LauncherForm : Form
             var check = CheckUpdatesAsync();
             if (resume) await RunAsync();
             await check;
+            await CheckPackNewsAsync();
         };
     }
 
@@ -210,9 +228,10 @@ internal sealed partial class LauncherForm : Form
         activity.Controls.Add(metrics, 0, 1);
         activity.Controls.Add(rail, 0, 2);
         band.Controls.Add(activity, 1, 0);
-        terminal.Anchor = AnchorStyles.Right;
-        terminal.Margin = new Padding(16, 0, 0, 0);
-        band.Controls.Add(terminal, 2, 0);
+        footerButtons.Anchor = AnchorStyles.Right;
+        footerButtons.Controls.Add(developer);
+        footerButtons.Controls.Add(terminal);
+        band.Controls.Add(footerButtons, 2, 0);
         footer.Controls.Add(band);
         return footer;
     }
@@ -308,10 +327,10 @@ internal sealed partial class LauncherForm : Form
 
     private void FitFooter()
     {
-        var buttonSize = terminal.GetPreferredSize(Size.Empty);
+        var buttonSize = footerButtons.GetPreferredSize(Size.Empty);
         var iconWidth = statusIcon.GetPreferredSize(Size.Empty).Width + statusIcon.Margin.Horizontal;
         var available = Math.Max(Dpi(170), root.ClientSize.Width - band.Padding.Horizontal - iconWidth -
-            buttonSize.Width - terminal.Margin.Horizontal);
+            buttonSize.Width - footerButtons.Margin.Horizontal);
         var measure = new Size(available, 0);
         statusText.MaximumSize = metrics.MaximumSize = measure;
         var height = statusText.GetPreferredSize(measure).Height + rail.Height + rail.Margin.Vertical;
@@ -397,6 +416,51 @@ internal sealed partial class LauncherForm : Form
         }
     }
 
+    private async Task CheckPackNewsAsync()
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(24));
+            var channel = await ReleaseFeed.ReadChannelAsync(timeout.Token);
+            if (channel is null) return;
+            var latest = await updates.PublishedAsync(channel.Current, timeout.Token);
+            if (closing || IsDisposed) return;
+            var tag = "v" + latest.Release.Manifest.Version;
+            var changes = Notes(latest.Notes);
+            if (changes.Length > 0) SetNews(tag, changes);
+            else newsVersion.Text = $"Сборка {tag}";
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or
+            JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            if (!closing) Diagnostics.Warn($"Канал сборок: {ex.Message}");
+        }
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData != (Keys.Control | Keys.Shift | Keys.D)) return base.ProcessCmdKey(ref msg, keyData);
+        developer.Visible = !developer.Visible;
+        SetDeveloperPreference(developer.Visible);
+        FitFooter();
+        return true;
+    }
+
+    private static void SetDeveloperPreference(bool enabled)
+    {
+        try
+        {
+            if (enabled)
+            {
+                Directory.CreateDirectory(Diagnostics.Root);
+                File.WriteAllText(DeveloperPreference, "enabled");
+            }
+            else File.Delete(DeveloperPreference);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.Warn(ex.Message); }
+    }
+
     private async Task UpdateAsync()
     {
         if (busy || offer is not { Asset: not null } release) return;
@@ -411,7 +475,7 @@ internal sealed partial class LauncherForm : Form
     {
         if (busy || closing) return;
         busy = true;
-        play.Enabled = update.Enabled = false;
+        play.Enabled = update.Enabled = developer.Enabled = false;
         SetStatus(new(message));
         try
         {
@@ -430,7 +494,7 @@ internal sealed partial class LauncherForm : Form
             busy = false;
             if (!IsDisposed)
             {
-                play.Enabled = update.Enabled = true;
+                play.Enabled = update.Enabled = developer.Enabled = true;
                 if (closing) Close();
             }
         }

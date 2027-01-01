@@ -21,7 +21,7 @@ internal static class LauncherUpdate
     private static string Active => Path.Combine(AppRoot, "active.json");
     private static string Executable(Version version) => Path.Combine(AppRoot, version.ToString(), "VM-RU-Duo.exe");
 
-    internal static bool Redirect()
+    internal static bool Redirect(params string[] args)
     {
         try
         {
@@ -30,7 +30,7 @@ internal static class LauncherUpdate
                 return false;
             var path = Executable(version);
             if (!File.Exists(path) || Storage.Hash(path) != saved.Sha256) return false;
-            using var process = GameEnvironment.Start(path);
+            using var process = GameEnvironment.Start(path, args);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException

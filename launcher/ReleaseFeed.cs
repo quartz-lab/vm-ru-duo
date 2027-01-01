@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Duo;
 
@@ -52,30 +51,14 @@ internal sealed class ReleaseFeed
             try
             {
                 Diagnostics.Write("Проверяем сборку на GitHub Releases.");
-                using var document = await GetLatestAsync(cancel);
-                var release = document.RootElement;
-                var tag = release.GetProperty("tag_name").GetString()!;
-                var info = Asset(release, tag, "manifest.json");
-                var path = await CachedAsync(info, cancel);
-                using var file = File.OpenRead(path);
-                var manifest = Storage.Read<Manifest>(file);
-                if (tag != "v" + manifest.Version)
-                    throw new InvalidDataException("Версия манифеста не совпадает с тегом GitHub.");
-                var payload = Asset(release, tag, "pack.zip");
-                if (payload.Sha256 != manifest.PayloadSha256)
-                    throw new InvalidDataException("GitHub вернул несовместимый архив сборки.");
-                ReleaseAsset? launcher = null;
-                Version? version = null;
-                if (includeLauncher)
-                {
-                    launcher = Asset(release, tag, "VM-RU-Duo.exe");
-                    var versionPath = await CachedAsync(Asset(release, tag, "launcher-version.txt"), cancel);
-                    version = Version.Parse(File.ReadAllText(versionPath).Trim());
-                }
+                var published = includeLauncher ? await PublishedAsync(null, cancel, includeLauncher: true) :
+                    await CurrentPackAsync(cancel);
+                var remote = published.Release;
+                var manifest = remote.Manifest;
                 Diagnostics.Write($"GitHub подтвердил состав сборки {manifest.Version}.");
                 if (installed is not null && Version.Parse(installed.Version) > Version.Parse(manifest.Version))
                     return new(installed, null, null, null, null, "Установленная сборка новее опубликованной.");
-                return new(manifest, payload, launcher, version, null, null);
+                return remote;
             }
             catch (Exception ex) when (!cancel.IsCancellationRequested &&
                 (ex is HttpRequestException or OperationCanceledException or IOException or
@@ -97,7 +80,7 @@ internal sealed class ReleaseFeed
     internal async Task<LauncherRelease> CheckLauncherAsync(CancellationToken cancel)
     {
         Diagnostics.Write("Проверяем стабильный релиз лаунчера на GitHub.");
-        using var document = await GetLatestAsync(cancel);
+        using var document = await GetReleaseAsync(null, cancel);
         var release = document.RootElement;
         var tag = release.GetProperty("tag_name").GetString()!;
         var versionAsset = Asset(release, tag, "launcher-version.txt");
@@ -109,9 +92,62 @@ internal sealed class ReleaseFeed
         return new(tag, notes, asset, version);
     }
 
-    private static async Task<JsonDocument> GetLatestAsync(CancellationToken cancel)
+    internal async Task<PublishedPack> CurrentPackAsync(CancellationToken cancel)
     {
-        var url = $"https://api.github.com/repos/{Repository}/releases/latest";
+        var channel = await ReadChannelAsync(cancel);
+        return await PublishedAsync(channel?.Current, cancel);
+    }
+
+    internal static async Task<PackChannel?> ReadChannelAsync(CancellationToken cancel)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var url = $"https://api.github.com/repos/{Repository}/contents/{PackChannel.FileName}?ref={PackChannel.Branch}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Accept.ParseAdd("application/vnd.github.raw+json");
+        request.Headers.CacheControl = new() { NoCache = true };
+        using var response = await Http.SendAsync(request, deadline.Token);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        EnsureResponse(response);
+        using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+        var channel = await JsonSerializer.DeserializeAsync<PackChannel>(stream, Storage.Json, deadline.Token)
+            ?? throw new InvalidDataException("Канал сборок пуст.");
+        channel.Validate();
+        return channel;
+    }
+
+    internal async Task<PublishedPack> PublishedAsync(string? tag, CancellationToken cancel, bool includeLauncher = false)
+    {
+        using var document = await GetReleaseAsync(tag, cancel);
+        var release = document.RootElement;
+        tag = release.GetProperty("tag_name").GetString()!;
+        var path = await CachedAsync(Asset(release, tag, "manifest.json"), cancel);
+        using var file = File.OpenRead(path);
+        var manifest = Storage.Read<Manifest>(file);
+        Storage.Validate(manifest);
+        if (PackChannel.VersionOf(tag) != manifest.Version)
+            throw new InvalidDataException("Версия манифеста не совпадает с тегом GitHub.");
+        var payload = Asset(release, tag, "pack.zip");
+        if (payload.Sha256 != manifest.PayloadSha256 || manifest.PayloadSizeBytes is long bytes && bytes != payload.SizeBytes)
+            throw new InvalidDataException("GitHub вернул несовместимый архив сборки.");
+        ReleaseAsset? launcher = null;
+        Version? version = null;
+        if (includeLauncher)
+        {
+            launcher = Asset(release, tag, "VM-RU-Duo.exe");
+            var versionPath = await CachedAsync(Asset(release, tag, "launcher-version.txt"), cancel);
+            version = Version.Parse(File.ReadAllText(versionPath).Trim());
+        }
+        var notes = release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
+        return new(tag, notes, new(manifest, payload, launcher, version, null, null));
+    }
+
+    private static async Task<JsonDocument> GetReleaseAsync(string? requestedTag, CancellationToken cancel)
+    {
+        if (requestedTag is not null && !PackChannel.IsReleaseTag(requestedTag))
+            throw new InvalidDataException("Недопустимый тег релиза.");
+        var suffix = requestedTag is null ? "latest" : $"tags/{requestedTag}";
+        var url = $"https://api.github.com/repos/{Repository}/releases/{suffix}";
         for (var attempt = 1; ; attempt++)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -124,7 +160,7 @@ internal sealed class ReleaseFeed
                 var release = document.RootElement;
                 var tag = release.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
                 if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean() ||
-                    tag is null || !Regex.IsMatch(tag, @"\Av\d+\.\d+\.\d+\z"))
+                    !PackChannel.IsReleaseTag(tag) || (requestedTag is null ? tag![0] != 'v' : tag != requestedTag))
                 {
                     document.Dispose();
                     throw new InvalidDataException("GitHub вернул неподдерживаемый тег стабильного релиза.");
@@ -342,6 +378,42 @@ internal sealed class ReleaseFeed
             catch (OperationCanceledException ex) when (!cancel.IsCancellationRequested)
             { throw new TimeoutException("Истекло общее время загрузки пакета.", ex); }
         }
+    }
+
+    internal async Task<(string Path, string Hash)> PublisherArchiveAsync(string id, string url, CancellationToken cancel)
+    {
+        if (!Storage.IsPackageUrl(url)) throw new InvalidDataException($"Недопустимый URL пакета {id}.");
+        Directory.CreateDirectory(cache);
+        var temporary = Path.Combine(cache, Guid.NewGuid().ToString("N") + ".download");
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(TimeSpan.FromMinutes(8));
+            // The archive is verified against the installed files before its digest enters the lock.
+            var source = new ReleaseAsset(id, new Uri(url), "", null);
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    for (var segment = 0; ; segment++)
+                    {
+                        var offset = File.Exists(temporary) ? new FileInfo(temporary).Length : 0;
+                        if (await TransferAsync(source, temporary, offset, null, timeout.Token)) break;
+                        if (segment == 127) throw new InvalidDataException("Слишком много диапазонов ZIP.");
+                    }
+                    break;
+                }
+                catch (Exception ex) when (attempt < Attempts && !timeout.IsCancellationRequested && IsTransient(ex))
+                {
+                    await RetryAsync(attempt, ex, timeout.Token);
+                }
+            }
+            var hash = Storage.Hash(temporary, timeout.Token);
+            var path = CachedPath(hash);
+            File.Move(temporary, path, overwrite: true);
+            return (path, hash);
+        }
+        finally { File.Delete(temporary); }
     }
 
     private static async Task<bool> TransferAsync(ReleaseAsset asset, string partial, long offset,

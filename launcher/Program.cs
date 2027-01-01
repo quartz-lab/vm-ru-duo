@@ -29,10 +29,11 @@ internal static class Program
             var resume = args is ["--resume-update", _];
             var updated = args is ["--updated", _];
             var previous = args is ["--previous"];
-            if (!resume && !updated && !previous && args.Length != 0) return 2;
-            if (!resume && !updated && !previous && LauncherUpdate.Redirect()) return 0;
+            var developer = args is ["--developer"];
+            if (!resume && !updated && !previous && !developer && args.Length != 0) return 2;
+            if (!resume && !updated && !previous && LauncherUpdate.Redirect(args)) return 0;
             ApplicationConfiguration.Initialize();
-            using var form = new LauncherForm(resume, previous);
+            using var form = new LauncherForm(resume, previous, developer);
             if (resume && !LauncherUpdate.Resume(args[1])) return 1;
             if (updated) form.Shown += (_, _) => LauncherUpdate.MarkShown(args[1]);
             Application.Run(form);

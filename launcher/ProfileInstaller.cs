@@ -86,6 +86,10 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         var remove = RemovedFiles(previous?.Manifest, desired);
         status(new($"Проверяем файлы · {desired.Packages.Count} модов"));
         var change = Changes(paths.Live, desired, cancel);
+        var retired = RetiredSettings(previous?.Manifest, desired);
+        var changedPaths = change.Select(file => file.Path).ToHashSet(Storage.Paths);
+        change.AddRange(desired.Files.Where(file => retired.ContainsKey(file.Path) && changedPaths.Add(file.Path)));
+
         var extras = ExtraBinaries(paths.Live, desired, remove).ToList();
         var metadataCurrent = record is not null && GaleDatabase.Matches(record.Mods, expected);
         LogPlan(desired, record, change);
@@ -149,6 +153,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                     if (item.Policy == "settings" && File.Exists(target))
                     {
                         using var reader = new StreamReader(data);
+                        if (retired.TryGetValue(item.Path, out var keys)) ConfigFile.RemoveOwned(target, keys, keepFile: true);
                         ConfigFile.Merge(target, reader.ReadToEnd(), item.Settings!);
                     }
                     else
@@ -332,8 +337,23 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
     private sealed class FileComparer : IEqualityComparer<ManagedFile>
     {
         public bool Equals(ManagedFile? a, ManagedFile? b) =>
-            a?.Path == b?.Path && a?.Sha256 == b?.Sha256 && a?.Policy == b?.Policy;
+            a?.Path == b?.Path && a?.Sha256 == b?.Sha256 && a?.Policy == b?.Policy &&
+            (a?.Settings is null || b?.Settings is not null && a.Settings.Count == b.Settings.Count &&
+                a.Settings.All(pair => b.Settings.TryGetValue(pair.Key, out var value) && pair.Value == value));
         public int GetHashCode(ManagedFile file) => HashCode.Combine(file.Path, file.Sha256, file.Policy);
+    }
+
+    private static Dictionary<string, Dictionary<string, string>> RetiredSettings(Manifest? previous, Manifest desired)
+    {
+        var next = desired.Files.Where(file => file.Settings is not null).ToDictionary(file => file.Path, Storage.Paths);
+        var result = new Dictionary<string, Dictionary<string, string>>(Storage.Paths);
+        foreach (var old in previous?.Files ?? [])
+        {
+            if (old.Settings is null || !next.TryGetValue(old.Path, out var newer)) continue;
+            var retired = old.Settings.Where(pair => !newer.Settings!.ContainsKey(pair.Key)).ToDictionary();
+            if (retired.Count > 0) result.Add(old.Path, retired);
+        }
+        return result;
     }
 
     private static List<ManagedFile> RemovedFiles(Manifest? previous, Manifest desired)
@@ -362,7 +382,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
     private static IEnumerable<string> ExtraBinaries(string root, Manifest manifest, List<ManagedFile> removed)
     {
         var managed = manifest.Files.Concat(removed).Select(item => item.Path).ToHashSet(Storage.Paths);
-        foreach (var relative in new[] { "BepInEx/core", "BepInEx/plugins", "BepInEx/patchers" })
+        foreach (var relative in new[] { "BepInEx/core", "BepInEx/plugins", "BepInEx/patchers", "BepInEx/monomod" })
         {
             var folder = Storage.Under(root, relative);
             if (!Directory.Exists(folder)) continue;
@@ -375,7 +395,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         }
     }
 
-    private static IEnumerable<string> EnumerateSafe(string folder)
+    internal static IEnumerable<string> EnumerateSafe(string folder)
     {
         foreach (var file in Directory.EnumerateFiles(folder))
         {
@@ -425,16 +445,16 @@ internal static class ConfigFile
         File.WriteAllLines(target, lines);
     }
 
-    internal static void RemoveOwned(string path, Dictionary<string, string> owned)
+    internal static void RemoveOwned(string path, Dictionary<string, string> owned, bool keepFile = false)
     {
         var lines = File.ReadAllLines(path);
         var remove = Settings(lines).Where(pair => owned.ContainsKey(pair.Key)).Select(pair => pair.Value).ToHashSet();
         var remaining = lines.Where((_, index) => !remove.Contains(index)).ToList();
-        if (Settings(remaining).Count == 0) File.Delete(path);
+        if (!keepFile && Settings(remaining).Count == 0) File.Delete(path);
         else File.WriteAllLines(path, remaining);
     }
 
-    private static Dictionary<string, string> Values(IReadOnlyList<string> lines) =>
+    internal static Dictionary<string, string> Values(IReadOnlyList<string> lines) =>
         Settings(lines).ToDictionary(pair => pair.Key,
             pair => lines[pair.Value][(lines[pair.Value].IndexOf('=') + 1)..].Trim());
 

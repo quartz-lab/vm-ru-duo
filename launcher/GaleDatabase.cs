@@ -10,9 +10,9 @@ internal sealed record GaleEnvironment(string Data, string? GamePath, string? Pl
 internal sealed class GaleDatabase : IDisposable
 {
     private nint db;
-    internal GaleDatabase(string path)
+    internal GaleDatabase(string path, bool readOnly = false)
     {
-        var result = Native.Open(path, out db, 2, 0); // READWRITE, without CREATE
+        var result = Native.Open(path, out db, readOnly ? 1 : 2, 0); // Never create a database.
         if (result != 0)
         {
             Dispose();
@@ -46,6 +46,14 @@ internal sealed class GaleDatabase : IDisposable
         var row = Query("SELECT CAST(id AS TEXT), path, mods FROM profiles " +
             "WHERE game_slug = 'valheim' AND name = ? COLLATE NOCASE", name);
         return row is null ? null : new(long.Parse(row[0]), row[1], row[2]);
+    }
+
+    internal (string[] Names, string? Active) Profiles()
+    {
+        var row = Query("SELECT json_group_array(name), " +
+            "(SELECT p.name FROM managed_games g JOIN profiles p ON p.id=g.active_profile_id WHERE g.slug='valheim') " +
+            "FROM (SELECT name FROM profiles WHERE game_slug='valheim' ORDER BY name COLLATE NOCASE)")!;
+        return (JsonSerializer.Deserialize<string[]>(row[0]) ?? [], row[1].Length > 0 ? row[1] : null);
     }
 
     internal void UpdateProfile(string name, string path, string mods, long? id, string? testSave)
