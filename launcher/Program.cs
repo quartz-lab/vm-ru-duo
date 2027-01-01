@@ -21,7 +21,7 @@ internal static class Program
                 var test = new TestOptions(name, operation is "public" or "upgrade" ? null : Path.GetFullPath(directory),
                     operation is "install" or "public" or "upgrade" or "cold",
                     operation == "offline", operation == "upgrade", operation == "cold");
-                Play.RunAsync((message, _) => Diagnostics.Write(message), test, CancellationToken.None)
+                Play.RunAsync(status => Diagnostics.Write(status.ToString()), test, CancellationToken.None)
                     .GetAwaiter().GetResult();
                 return 0;
             }

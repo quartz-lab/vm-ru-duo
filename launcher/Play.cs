@@ -5,7 +5,7 @@ internal sealed record TestOptions(string Profile, string? Release, bool Install
 
 internal static class Play
 {
-    internal static async Task RunAsync(Action<string, int?> status, TestOptions? test, CancellationToken cancel)
+    internal static async Task RunAsync(Action<LauncherStatus> status, TestOptions? test, CancellationToken cancel)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         deadline.CancelAfter(TimeSpan.FromMinutes(15));
@@ -14,11 +14,11 @@ internal static class Play
         { throw new IOException("Истекло время подготовки Valheim. Повторите запуск.", ex); }
     }
 
-    private static async Task RunCoreAsync(Action<string, int?> status, TestOptions? test, CancellationToken cancel)
+    private static async Task RunCoreAsync(Action<LauncherStatus> status, TestOptions? test, CancellationToken cancel)
     {
         Directory.CreateDirectory(Diagnostics.Root);
         using var instance = await LockAsync(cancel);
-        status("Проверяем Valheim и Gale…", null);
+        status(new("Проверяем Valheim и Gale…"));
         GameEnvironment.EnsureClosed();
         var cache = test is { ColdCache: true } ?
             Path.Combine(Diagnostics.Root, "test-cache", test.Profile) : Path.Combine(Diagnostics.Root, "packages");
@@ -36,7 +36,7 @@ internal static class Play
         installer.Recover();
         var state = installer.State();
 
-        status("Проверяем версию сборки…", null);
+        status(new("Проверяем версию сборки…"));
         var release = await feed.GetAsync(state?.Manifest, test?.Release, test?.Offline == true, cancel,
             includeLauncher: test?.Upgrade == true);
         if (test is { Release: null } && release.Payload is null)
@@ -48,7 +48,7 @@ internal static class Play
         }
         Storage.Validate(release.Manifest);
         CheckBuild(release.Manifest, steam);
-        status(release.Notice ?? "Проверяем установленные файлы…", null);
+        status(new(release.Notice ?? "Проверяем установленные файлы…"));
         var saves = test is null ? null : Path.Combine(Diagnostics.Root, "test-saves", paths.Name);
         if (saves is not null) Directory.CreateDirectory(saves);
         var changed = await installer.InstallAsync(release, state, saves, status, cancel);
@@ -58,10 +58,10 @@ internal static class Play
             $"Профиль {paths.Name} проверен. Сборка {release.Manifest.Version}");
         if (test?.InstallOnly == true)
         {
-            status("Тестовый профиль готов.", 100);
+            status(new("Тестовый профиль готов."));
             return;
         }
-        status("Запускаем Valheim через Gale…", 100);
+        status(new("Запускаем Valheim через Gale…"));
         try
         {
             await GameEnvironment.LaunchAsync(gale, paths.Name, paths.Live, steam.Path, status, cancel);

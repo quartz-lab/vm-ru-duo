@@ -31,17 +31,17 @@ internal static partial class GameEnvironment
             throw new IOException("Закройте Gale, затем нажмите «Играть».");
     }
 
-    internal static async Task<string> EnsureGaleAsync(ReleaseFeed feed, Action<string, int?> status,
+    internal static async Task<string> EnsureGaleAsync(ReleaseFeed feed, Action<LauncherStatus> status,
         CancellationToken cancel)
     {
         var gale = FindGale();
         if (gale is null)
         {
-            status("Загружаем Gale 1.24.0…", null);
-            var file = await feed.CachedAsync(new ReleaseAsset("Gale 1.24.0", new Uri(GaleMsi), GaleHash, null), cancel);
+            var asset = new ReleaseAsset("Gale 1.24.0", new Uri(GaleMsi), GaleHash, null);
+            var file = await feed.DownloadWithStatusAsync(asset, "Загрузка Gale 1.24.0", status, cancel);
             var installer = Path.Combine(Diagnostics.Root, "Gale-1.24.0.msi");
             File.Copy(file, installer, overwrite: true);
-            status("Устанавливаем Gale…", null);
+            status(new("Устанавливаем Gale…"));
             var exitCode = await RunProcessAsync(Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
                 TimeSpan.FromMinutes(3), cancel, "/i", installer, "/passive", "/norestart",
                 "ALLUSERS=2", "MSIINSTALLPERUSER=1", "LAUNCHAPP=0");
@@ -56,7 +56,7 @@ internal static partial class GameEnvironment
 
         if (!File.Exists(Database))
         {
-            status("Подготавливаем Gale…", null);
+            status(new("Подготавливаем Gale…"));
             await GaleAsync(gale, cancel, "--game", "valheim", "--no-gui");
             if (!File.Exists(Database)) throw new IOException("Gale не создал базу профилей.");
         }
@@ -124,7 +124,7 @@ internal static partial class GameEnvironment
     }
 
     internal static async Task LaunchAsync(string gale, string profile, string profilePath, string gamePath,
-        Action<string, int?> status, CancellationToken cancel)
+        Action<LauncherStatus> status, CancellationToken cancel)
     {
         EnsureClosed();
         var log = Path.Combine(profilePath, "BepInEx", "LogOutput.log");
@@ -141,7 +141,7 @@ internal static partial class GameEnvironment
             if (wasRunning && !running)
                 throw new IOException("Valheim завершился до загрузки модов. Подробности в журнале.");
             if (!wasRunning && running)
-                status("Valheim запущен · ждём загрузки модов BepInEx…", 100);
+                status(new("Valheim запущен · ждём загрузки модов BepInEx…"));
             if (!wasRunning && elapsed.Elapsed > TimeSpan.FromSeconds(45))
                 throw new IOException("Steam не запустил Valheim за 45 секунд. Подробности в журнале.");
             wasRunning |= running;

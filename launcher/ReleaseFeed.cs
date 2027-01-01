@@ -204,6 +204,55 @@ internal sealed class ReleaseFeed
         }
     }
 
+    internal async Task<string> DownloadWithStatusAsync(ReleaseAsset asset, string message,
+        Action<LauncherStatus> status, CancellationToken cancel)
+    {
+        long received = 0;
+        var total = asset.SizeBytes;
+        long networkBytes = 0;
+        var gate = new object();
+        var sample = Stopwatch.StartNew();
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+
+        async Task ReportAsync()
+        {
+            while (await timer.WaitForNextTickAsync())
+            {
+                lock (gate)
+                {
+                    status(new(message, new(0, 1, received, total,
+                        networkBytes / Math.Max(0.001, sample.Elapsed.TotalSeconds))));
+                    networkBytes = 0;
+                    sample.Restart();
+                }
+            }
+        }
+
+        status(new(message, new(0, 1, received, total, 0)));
+        var reporter = ReportAsync();
+        string path;
+        try
+        {
+            path = await CachedAsync(asset, cancel, (bytes, length, network) =>
+            {
+                lock (gate)
+                {
+                    received = bytes;
+                    total = length ?? total;
+                    networkBytes += network;
+                }
+            });
+        }
+        finally
+        {
+            timer.Dispose();
+            await reporter;
+        }
+        var size = new FileInfo(path).Length;
+        status(new(message, new(1, 1, size, size, networkBytes / Math.Max(0.001, sample.Elapsed.TotalSeconds))));
+        return path;
+    }
+
     private string CachedPath(string hash) => Path.Combine(cache, hash);
 
     internal string? ExtractedGaleFile(Package package, ManagedFile item, CancellationToken cancel)

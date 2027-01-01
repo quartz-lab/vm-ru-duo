@@ -1,137 +1,129 @@
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using static Duo.LauncherPalette;
 
 namespace Duo;
 
 internal sealed partial class LauncherForm : Form
 {
-    private static readonly Color Ink = Color.FromArgb(248, 234, 205);
-    private static readonly Color Muted = Color.FromArgb(208, 194, 169);
-    private static readonly Color Gold = Color.FromArgb(224, 172, 88);
-    private static readonly Color PanelColor = Color.FromArgb(29, 27, 24);
-    private static readonly string[] LocalNews =
-        ["Надёжная докачка модов", "Журнал запуска с копированием", "Обновление лаунчера из окна"];
-    private readonly System.Windows.Forms.Timer refresh = new() { Interval = 140 };
-    private readonly Bitmap backdrop;
-    private readonly Bitmap detail;
-    private readonly Font titleFont = new("Georgia", 39, FontStyle.Bold);
-    private readonly Font compactTitleFont = new("Georgia", 30, FontStyle.Bold);
-    private readonly Font headingFont = new("Georgia", 17, FontStyle.Bold);
-    private readonly Font bodyFont = new("Segoe UI", 10);
-    private readonly Font buttonFont = new("Georgia", 21, FontStyle.Bold);
-    private readonly Font consoleFont = new("Consolas", 9);
-    private readonly Button play = new();
-    private readonly Button terminal = new();
-    private readonly Button update = new();
-    private readonly Button copy = new();
-    private readonly Button openLog = new();
-    private readonly Label title = new();
-    private readonly Label status = new();
-    private readonly Label newsHeader = new();
-    private readonly Label[] newsItems = [new(), new(), new()];
-    private readonly ToolTip newsTips = new();
-    private readonly Label newsVersion = new();
-    private readonly PictureBox thumbnail = new();
-    private readonly Panel news = new();
-    private readonly Panel console = new();
-    private readonly RichTextBox log = new();
+    private readonly System.Windows.Forms.Timer refresh = new() { Interval = 180 };
     private readonly CancellationTokenSource cancellation = new();
     private readonly ReleaseFeed updates = new(Path.Combine(Diagnostics.Root, "release-metadata"));
+    private readonly Bitmap backdrop = LoadBitmap("settlement.jpg");
+    private readonly Bitmap plate = LoadBitmap("play-plate.png");
+    private readonly Font headingFont = new("Georgia", 18, FontStyle.Bold);
+    private readonly Font buttonFont = new("Georgia", 22, FontStyle.Bold);
+    private readonly Font bodyFont = new("Segoe UI", 10);
+    private readonly Font statusFont = new("Segoe UI Semibold", 10);
+    private readonly Font consoleFont = new("Consolas", 10);
+    private readonly Icon windowIcon;
+    private readonly TableLayoutPanel root = Table(1, rows: 3);
+    private readonly TableLayoutPanel hero = Table(2);
+    private readonly TableLayoutPanel launchGroup = Table(1, rows: 4);
+    private readonly TableLayoutPanel newsHost = Table(2, rows: 3);
+    private readonly TableLayoutPanel newsLayout = Table(1, rows: 4);
+    private readonly TableLayoutPanel band = Table(3);
+    private readonly SceneTitle title = new();
+    private readonly PlayButton play;
+    private readonly Button terminal;
+    private readonly Button update;
+    private readonly Label statusText;
+    private readonly Label metrics;
+    private readonly Label statusIcon;
+    private readonly Label newsVersion;
+    private readonly DarkTextBox changelog = new() { BackColor = Surface };
+    private readonly DownloadRail rail = new();
+    private readonly Panel console;
+    private readonly LogView log = new();
+    private Font? titleFont;
     private LauncherRelease? offer;
     private bool busy;
     private bool closing;
-    private bool laidOut;
-    private int? progress = 0;
-    private int phase;
+    private bool consoleOpen;
+    private string[] news = [];
+    private int notesHeight;
+    private readonly string bundledTag;
 
     internal LauncherForm(bool resume, bool previous)
     {
-        using (var stream = Asset("shore.jpg"))
-        using (var image = Image.FromStream(stream))
-            backdrop = new Bitmap(image);
-        detail = backdrop.Clone(new Rectangle(backdrop.Width / 2, backdrop.Height / 2,
-            backdrop.Width / 2, backdrop.Height / 3), backdrop.PixelFormat);
-        using (var stream = Asset("duo.ico")) Icon = new Icon(stream);
-
-        AutoScaleMode = AutoScaleMode.None;
-        Text = $"VM-RU Duo  ·  v{LauncherUpdate.Current}";
-        ClientSize = new Size(1040, 585);
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(1080, 620);
+        MinimumSize = new Size(660, 410);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = PanelColor;
+        Text = $"VM-RU Duo  ·  v{LauncherUpdate.Current}";
+        BackColor = Well;
+        Font = bodyFont;
         DoubleBuffered = true;
+        using (var stream = Asset("duo.ico")) windowIcon = new Icon(stream);
+        Icon = windowIcon;
 
-        Configure(title, "VM-RU Duo", titleFont, Ink);
-        Configure(status, previous ? "Открыта предыдущая версия. Подробности в журнале." : "Готов к запуску", bodyFont, Ink);
-        status.AccessibleName = "Этап запуска";
-        Configure(play, "Играть", buttonFont);
+        title.Text = "VM-RU Duo";
+        title.ForeColor = Ink;
+        title.Margin = Padding.Empty;
+        title.BackColor = Color.Transparent;
+        title.Dock = DockStyle.Fill;
+        play = new PlayButton(plate)
+        {
+            Text = "Играть", Font = buttonFont, Cursor = Cursors.Hand,
+            Anchor = AnchorStyles.Left | AnchorStyles.Top, Margin = new Padding(3, 0, 0, 0)
+        };
         play.Click += async (_, _) => await RunAsync();
         AcceptButton = play;
-        Configure(terminal, ">_", consoleFont);
-        terminal.AccessibleName = "Показать или скрыть журнал";
-        terminal.Click += (_, _) => ToggleLog();
-        Configure(update, "Обновить", bodyFont);
+        update = MakeButton("Обновить");
         update.Visible = false;
+        update.Anchor = AnchorStyles.Left;
+        update.Margin = new Padding(0, 9, 0, 0);
         update.Click += async (_, _) => await UpdateAsync();
 
-        news.BackColor = PanelColor;
-        news.BorderStyle = BorderStyle.FixedSingle;
-        news.AccessibleName = "Что нового";
-        Configure(newsHeader, "Что нового", headingFont, Ink);
-        Configure(newsVersion, "v1.2.0", bodyFont, Gold);
-        newsVersion.TextAlign = ContentAlignment.MiddleRight;
-        foreach (var label in newsItems)
-        {
-            Configure(label, "", bodyFont, Ink);
-            label.AutoEllipsis = true;
-        }
-        SetNews(LocalNews);
-        thumbnail.Image = detail;
-        thumbnail.SizeMode = PictureBoxSizeMode.StretchImage;
-        news.Controls.AddRange([newsHeader, newsVersion, .. newsItems, thumbnail, update]);
+        newsVersion = MakeLabel("", Gold);
+        var scene = BuildScene();
 
-        console.BackColor = PanelColor;
-        console.BorderStyle = BorderStyle.FixedSingle;
-        console.AccessibleName = "Журнал запуска";
-        Configure(copy, "Копировать", bodyFont);
-        Configure(openLog, "Папка журналов", bodyFont);
-        copy.Click += (_, _) => CopyLog();
-        openLog.Click += (_, _) =>
-        {
-            try
-            {
-                Directory.CreateDirectory(Diagnostics.LogDirectory);
-                using var process = Process.Start(new ProcessStartInfo(Diagnostics.LogDirectory) { UseShellExecute = true });
-            }
-            catch (Exception ex) { Diagnostics.Warn(ex.Message); }
-        };
-        log.ReadOnly = true;
-        log.DetectUrls = false;
-        log.WordWrap = false;
-        log.BackColor = Color.FromArgb(18, 19, 18);
-        log.ForeColor = Ink;
-        log.BorderStyle = BorderStyle.None;
-        log.Font = consoleFont;
-        log.AccessibleName = "Журнал запуска";
-        console.Controls.AddRange([log, copy, openLog]);
+        statusText = MakeLabel("", Ink, statusFont);
+        statusText.AccessibleName = "Этап запуска";
+        statusIcon = MakeLabel("●", Ready);
+        statusIcon.AccessibleRole = AccessibleRole.None;
+        metrics = MakeLabel("", Muted);
+        terminal = MakeButton(">_");
+        terminal.Font = consoleFont;
+        terminal.AccessibleName = "Открыть журнал запуска";
+        terminal.MinimumSize = new Size(48, 34);
+        terminal.Click += (_, _) => ToggleLog();
+        var footer = BuildFooter();
+        console = BuildConsole();
         console.Visible = false;
-        Controls.AddRange([title, play, status, terminal, news, console]);
-        console.BringToFront();
 
-        laidOut = true;
-        LayoutScreen();
-        refresh.Tick += (_, _) =>
-        {
-            AppendLog();
-            phase = (phase + 5) % 512;
-            if (progress is null) Invalidate(ProgressTrack());
-        };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        root.Controls.Add(scene, 0, 0);
+        root.Controls.Add(footer, 0, 1);
+        root.Controls.Add(console, 0, 2);
+        Controls.Add(root);
+
+        using (var stream = Asset("release.json"))
+        using (var metadata = JsonDocument.Parse(stream))
+            bundledTag = "v" + metadata.RootElement.GetProperty("version").GetString();
+        using (var stream = new StreamReader(Asset("release-notes.md")))
+            SetNews(bundledTag, Notes(stream.ReadToEnd()));
+        SetStatus(new(previous ? "Открыта предыдущая версия. Подробности в журнале." : "Готов к запуску"));
+        hero.SizeChanged += (_, _) => FitHero();
+        newsHost.SizeChanged += (_, _) => FitNews();
+        root.SizeChanged += (_, _) => FitFooter();
+        Resize += (_, _) => FitConsole();
+        refresh.Tick += (_, _) => log.Append(Diagnostics.Drain());
+        ResumeLayout(performLayout: true);
+
         Shown += async (_, _) =>
         {
             var area = Screen.FromControl(this).WorkingArea;
-            ClientSize = new Size(Math.Min(Dpi(1040), area.Width - Dpi(38)), Math.Min(Dpi(585), area.Height - Dpi(72)));
+            ClientSize = new Size(Math.Min(Dpi(1080), area.Width - Dpi(22)),
+                Math.Min(Dpi(620), area.Height - Dpi(56)));
+            FitWindow();
             CenterToScreen();
             refresh.Start();
             Diagnostics.Write($"VM-RU Duo {LauncherUpdate.Current} · Windows {Environment.OSVersion.Version} · {DeviceDpi} DPI");
@@ -141,104 +133,215 @@ internal sealed partial class LauncherForm : Form
         };
     }
 
+    private ScenePanel BuildScene()
+    {
+        var scene = new ScenePanel(backdrop) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        hero.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        hero.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 63));
+        hero.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
+        hero.Controls.Add(launchGroup, 0, 0);
+        hero.Controls.Add(newsHost, 1, 0);
+        launchGroup.RowStyles.Add(new RowStyle(SizeType.Percent, 49));
+        launchGroup.RowStyles.Add(new RowStyle(SizeType.Absolute, 83));
+        launchGroup.RowStyles.Add(new RowStyle(SizeType.Absolute, 69));
+        launchGroup.RowStyles.Add(new RowStyle(SizeType.Percent, 51));
+        launchGroup.Controls.Add(title, 0, 1);
+        launchGroup.Controls.Add(play, 0, 2);
+
+        newsHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        newsHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
+        newsHost.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        newsHost.RowStyles.Add(new RowStyle(SizeType.Absolute, 248));
+        newsHost.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        var newsCard = SurfacePanel();
+        newsCard.Padding = new Padding(1, 1, 1, 2);
+        newsLayout.BackColor = Surface;
+        newsLayout.Padding = new Padding(20, 17, 18, 15);
+        newsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        newsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        newsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        newsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        newsLayout.Controls.Add(MakeLabel("Что нового", Ink, headingFont), 0, 0);
+        newsVersion.Margin = new Padding(0, 5, 0, 12);
+        newsLayout.Controls.Add(newsVersion, 0, 1);
+        changelog.Dock = DockStyle.Fill;
+        changelog.Margin = Padding.Empty;
+        changelog.Font = bodyFont;
+        changelog.AccessibleName = "Список изменений сборки";
+        changelog.TabStop = true;
+        changelog.ContentsResized += (_, args) =>
+        {
+            if (notesHeight == args.NewRectangle.Height) return;
+            notesHeight = args.NewRectangle.Height;
+            if (IsHandleCreated) BeginInvoke(FitNews);
+        };
+        newsLayout.Controls.Add(changelog, 0, 2);
+        newsLayout.Controls.Add(update, 0, 3);
+        newsCard.Controls.Add(newsLayout);
+        newsHost.Controls.Add(newsCard, 1, 1);
+        scene.Controls.Add(hero);
+        return scene;
+    }
+
+    private Panel BuildFooter()
+    {
+        var footer = SurfacePanel();
+        band.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        band.BackColor = Well;
+        band.Padding = new Padding(23, 12, 21, 12);
+        band.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        band.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        band.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        statusIcon.Margin = new Padding(0, 0, 10, 0);
+        statusIcon.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        band.Controls.Add(statusIcon, 0, 0);
+
+        var activity = Table(1, rows: 3);
+        activity.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        activity.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        activity.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        statusText.Dock = DockStyle.Fill;
+        metrics.Dock = DockStyle.Fill;
+        metrics.Margin = new Padding(0, 4, 0, 0);
+        rail.Dock = DockStyle.Top;
+        rail.Height = 8;
+        rail.Margin = new Padding(0, 8, 0, 0);
+        activity.Controls.Add(statusText, 0, 0);
+        activity.Controls.Add(metrics, 0, 1);
+        activity.Controls.Add(rail, 0, 2);
+        band.Controls.Add(activity, 1, 0);
+        terminal.Anchor = AnchorStyles.Right;
+        terminal.Margin = new Padding(16, 0, 0, 0);
+        band.Controls.Add(terminal, 2, 0);
+        footer.Controls.Add(band);
+        return footer;
+    }
+
+    private Panel BuildConsole()
+    {
+        var panel = SurfacePanel();
+        var layout = Table(1, rows: 2);
+        layout.Padding = new Padding(22, 8, 21, 12);
+        layout.BackColor = Surface;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var toolbar = Table(3, autoSize: true);
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var heading = MakeLabel("Журнал запуска", Ink, statusFont);
+        heading.Anchor = AnchorStyles.Left;
+        toolbar.Controls.Add(heading, 0, 0);
+        var copy = MakeButton("Копировать");
+        var openLogs = MakeButton("Папка журналов");
+        copy.Margin = openLogs.Margin = new Padding(8, 0, 0, 0);
+        copy.Click += (_, _) => CopyLog();
+        openLogs.Click += (_, _) =>
+        {
+            try
+            {
+                Directory.CreateDirectory(Diagnostics.LogDirectory);
+                using var process = Process.Start(new ProcessStartInfo(Diagnostics.LogDirectory) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Diagnostics.Warn(ex.Message); }
+        };
+        toolbar.Controls.Add(copy, 1, 0);
+        toolbar.Controls.Add(openLogs, 2, 0);
+        layout.Controls.Add(toolbar, 0, 0);
+        var well = SurfacePanel();
+        well.BackColor = Well;
+        well.Padding = new Padding(10, 7, 5, 6);
+        well.Margin = new Padding(0, 7, 0, 0);
+        log.Dock = DockStyle.Fill;
+        log.Font = consoleFont;
+        log.AccessibleName = "Журнал запуска";
+        well.Controls.Add(log);
+        layout.Controls.Add(well, 0, 1);
+        panel.Controls.Add(layout);
+        return panel;
+    }
+
+    private void FitWindow()
+    {
+        var area = Screen.FromControl(this).WorkingArea;
+        MinimumSize = new Size(Math.Min(Dpi(660), area.Width), Math.Min(Dpi(410), area.Height));
+        FitHero();
+        FitNews();
+        FitFooter();
+        FitConsole();
+    }
+
+    private void FitHero()
+    {
+        if (hero.Width < 1) return;
+        var edge = Math.Clamp(hero.Width / 24, Dpi(20), Dpi(64));
+        hero.Padding = new Padding(edge, Dpi(10), edge, Dpi(10));
+        var width = Math.Max(1, (int)((hero.Width - hero.Padding.Horizontal) * 0.63) - Dpi(14));
+        var points = Math.Clamp((int)(width * 96d / DeviceDpi / 12), 26, 56);
+        var pixels = points * DeviceDpi / 72f;
+        if (titleFont?.Size != pixels)
+        {
+            var previous = titleFont;
+            title.Font = titleFont = new Font("Georgia", pixels, FontStyle.Bold, GraphicsUnit.Pixel);
+            previous?.Dispose();
+        }
+        launchGroup.RowStyles[1].Height = Dpi(Math.Max(57, points * 3 / 2));
+        var buttonWidth = Dpi(Math.Clamp((int)(width * 96d / DeviceDpi * 0.77), 211, 318));
+        var buttonHeight = (int)Math.Ceiling(buttonWidth * (double)plate.Height / plate.Width);
+        launchGroup.RowStyles[2].Height = buttonHeight + Dpi(4);
+        play.Size = new Size(buttonWidth, buttonHeight);
+    }
+
+    private void FitNews()
+    {
+        if (newsHost.ClientSize.Width < 1) return;
+        var width = Math.Min(Dpi(352), newsHost.ClientSize.Width);
+        newsHost.ColumnStyles[1].Width = width;
+        var compact = width < Dpi(270);
+        newsLayout.Padding = compact ? new Padding(Dpi(12), Dpi(10), Dpi(10), Dpi(9)) :
+            new Padding(Dpi(20), Dpi(17), Dpi(18), Dpi(15));
+        var heading = newsLayout.Padding.Vertical + Dpi(65);
+        var updateHeight = update.Visible ? update.GetPreferredSize(Size.Empty).Height + update.Margin.Vertical : 0;
+        var target = heading + Math.Clamp(notesHeight, Dpi(65), Dpi(155)) + updateHeight;
+        newsHost.RowStyles[1].Height = Math.Min(target, newsHost.ClientSize.Height);
+    }
+
+    private void FitFooter()
+    {
+        var buttonSize = terminal.GetPreferredSize(Size.Empty);
+        var iconWidth = statusIcon.GetPreferredSize(Size.Empty).Width + statusIcon.Margin.Horizontal;
+        var available = Math.Max(Dpi(170), root.ClientSize.Width - band.Padding.Horizontal - iconWidth -
+            buttonSize.Width - terminal.Margin.Horizontal);
+        var measure = new Size(available, 0);
+        statusText.MaximumSize = metrics.MaximumSize = measure;
+        var height = statusText.GetPreferredSize(measure).Height + rail.Height + rail.Margin.Vertical;
+        if (metrics.Text.Length > 0) height += metrics.GetPreferredSize(measure).Height + metrics.Margin.Vertical;
+        root.RowStyles[1].Height = Math.Max(buttonSize.Height, height) + band.Padding.Vertical + 1;
+    }
+
+    private void FitConsole()
+    {
+        if (console is null) return;
+        root.RowStyles[2].Height = consoleOpen
+            ? Math.Clamp(ClientSize.Height * 0.31f, Dpi(118), Dpi(290)) : 0;
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        BeginInvoke(() =>
+        {
+            FitWindow();
+            RenderNews();
+        });
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         var enabled = 1;
         DwmSetWindowAttribute(Handle, 20, ref enabled, sizeof(int));
     }
-
-    protected override void OnResize(EventArgs e)
-    {
-        base.OnResize(e);
-        if (laidOut) LayoutScreen();
-    }
-
-    protected override void OnDpiChanged(DpiChangedEventArgs e)
-    {
-        base.OnDpiChanged(e);
-        LayoutScreen();
-    }
-
-    private void LayoutScreen()
-    {
-        var width = ClientSize.Width;
-        var height = ClientSize.Height;
-        var edge = Dpi(35);
-        var area = Screen.FromControl(this).WorkingArea;
-        MinimumSize = new Size(Math.Min(Dpi(740), area.Width), Math.Min(Dpi(420), area.Height));
-        var newsWidth = Math.Min(width * 36 / 100, Dpi(430));
-        var newsHeight = Dpi(238);
-        var newsTop = Math.Max(Dpi(18), (height - newsHeight) / 2);
-        news.SetBounds(width - edge - newsWidth, newsTop, newsWidth, newsHeight);
-        newsHeader.SetBounds(Dpi(16), Dpi(12), newsWidth - Dpi(106), Dpi(34));
-        newsVersion.SetBounds(newsWidth - Dpi(92), Dpi(13), Dpi(72), Dpi(31));
-        for (var index = 0; index < newsItems.Length; index++)
-            newsItems[index].SetBounds(Dpi(16), Dpi(55 + 27 * index), newsWidth - Dpi(34), Dpi(24));
-        thumbnail.SetBounds(Dpi(16), Dpi(150), newsWidth - Dpi(34), Dpi(72));
-        update.SetBounds(Dpi(16), Dpi(171), newsWidth - Dpi(34), Dpi(46));
-
-        var contentWidth = Math.Min(Dpi(410), news.Left - edge - Dpi(9));
-        var top = Math.Max(Dpi(26), height * 34 / 100);
-        title.Font = contentWidth < Dpi(335) ? compactTitleFont : titleFont;
-        title.SetBounds(edge - Dpi(4), top, contentWidth, Dpi(78));
-        play.SetBounds(edge, title.Bottom + Dpi(22), Math.Min(contentWidth, Dpi(290)), Dpi(64));
-        terminal.SetBounds(edge, height - Dpi(68), Dpi(45), Dpi(39));
-        status.SetBounds(terminal.Right + Dpi(13), height - Dpi(91),
-            width - terminal.Right - edge - Dpi(13), Dpi(48));
-
-        console.SetBounds(edge, Math.Max(Dpi(12), height * 29 / 100), width - edge * 2,
-            Math.Max(Dpi(140), height - status.Height - Dpi(52) - Math.Max(Dpi(12), height * 29 / 100)));
-        copy.SetBounds(Dpi(11), Dpi(9), Dpi(110), Dpi(31));
-        openLog.SetBounds(copy.Right + Dpi(8), Dpi(9), Dpi(151), Dpi(31));
-        log.SetBounds(Dpi(12), Dpi(48), console.Width - Dpi(26), console.Height - Dpi(62));
-        Invalidate();
-    }
-
-    protected override void OnPaintBackground(PaintEventArgs e)
-    {
-        if (ClientSize.Width < 1 || ClientSize.Height < 1) return;
-        e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        var factor = Math.Max((double)ClientSize.Width / backdrop.Width, (double)ClientSize.Height / backdrop.Height);
-        var width = (int)Math.Ceiling(backdrop.Width * factor);
-        var height = (int)Math.Ceiling(backdrop.Height * factor);
-        e.Graphics.DrawImage(backdrop, (ClientSize.Width - width) / 2, (ClientSize.Height - height) / 2, width, height);
-        using var shade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(50, 9, 8, 7),
-            Color.FromArgb(65, 14, 11, 8), LinearGradientMode.Horizontal);
-        e.Graphics.FillRectangle(shade, ClientRectangle);
-        var footer = new Rectangle(0, Math.Max(0, ClientSize.Height - Dpi(120)), ClientSize.Width, Dpi(120));
-        using var dark = new LinearGradientBrush(footer, Color.Transparent,
-            Color.FromArgb(235, 13, 12, 9), LinearGradientMode.Vertical);
-        e.Graphics.FillRectangle(dark, footer);
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e);
-        var track = ProgressTrack();
-        using var rail = new SolidBrush(Color.FromArgb(78, 65, 48));
-        using var fill = new LinearGradientBrush(track, Color.FromArgb(155, 101, 42), Gold, 0f);
-        e.Graphics.FillRectangle(rail, track);
-        if (progress is int value)
-            e.Graphics.FillRectangle(fill, track.X, track.Y, track.Width * value / 100, track.Height);
-        else
-        {
-            var extent = track.Width * 3 / 4;
-            var step = Math.Min(phase, 512 - phase);
-            e.Graphics.FillRectangle(fill, track.X + extent * step / 256, track.Y, track.Width - extent, track.Height);
-        }
-        if (console.Visible) return;
-        using var pen = new Pen(Gold);
-        var y = play.Top - Dpi(11);
-        var x = play.Left + play.Width / 2;
-        e.Graphics.DrawLine(pen, play.Left, y, x - Dpi(11), y);
-        e.Graphics.DrawLine(pen, x + Dpi(11), y, play.Right, y);
-        e.Graphics.DrawPolygon(pen, [new Point(x, y - Dpi(5)), new Point(x + Dpi(5), y),
-            new Point(x, y + Dpi(5)), new Point(x - Dpi(5), y)]);
-    }
-
-    private Rectangle ProgressTrack() => new(status.Left, ClientSize.Height - Dpi(35),
-        Math.Max(1, Math.Min(Dpi(435), status.Width)), Dpi(6));
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
@@ -250,23 +353,21 @@ internal sealed partial class LauncherForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            refresh.Dispose();
-            newsTips.Dispose();
-            backdrop.Dispose();
-            detail.Dispose();
-            titleFont.Dispose();
-            compactTitleFont.Dispose();
-            headingFont.Dispose();
-            bodyFont.Dispose();
-            buttonFont.Dispose();
-            consoleFont.Dispose();
-        }
         base.Dispose(disposing);
+        if (!disposing) return;
+        refresh.Dispose();
+        windowIcon.Dispose();
+        backdrop.Dispose();
+        plate.Dispose();
+        titleFont?.Dispose();
+        headingFont.Dispose();
+        buttonFont.Dispose();
+        consoleFont.Dispose();
+        statusFont.Dispose();
+        bodyFont.Dispose();
     }
 
-    private Task RunAsync() => WorkAsync(() =>
+    private Task RunAsync() => WorkAsync("Подготавливаем запуск…", () =>
         Task.Run(() => Play.RunAsync(FromWorker, null, cancellation.Token), cancellation.Token));
 
     private async Task CheckUpdatesAsync()
@@ -276,20 +377,21 @@ internal sealed partial class LauncherForm : Form
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(24));
             var release = await Task.Run(() => updates.CheckLauncherAsync(timeout.Token), timeout.Token);
-            if (IsDisposed || closing || release.Version < LauncherUpdate.Current) return;
+            if (closing || IsDisposed || release.Version < LauncherUpdate.Current ||
+                Version.Parse(release.Tag[1..]) < Version.Parse(bundledTag[1..])) return;
             offer = release;
-            newsVersion.Text = release.Tag;
             var notes = Notes(release.Notes);
-            if (notes.Length > 0) SetNews(notes);
+            if (notes.Length > 0) SetNews(release.Tag, notes);
+            else newsVersion.Text = $"Сборка {release.Tag}";
             if (release.Asset is not null)
             {
-                thumbnail.Visible = false;
                 update.Text = $"Обновить до {release.Version}…";
                 update.Visible = true;
+                FitNews();
             }
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or
-            System.Text.Json.JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
+            JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
         {
             if (!closing) Diagnostics.Warn($"Проверка обновления лаунчера: {ex.Message}");
         }
@@ -298,19 +400,19 @@ internal sealed partial class LauncherForm : Form
     private async Task UpdateAsync()
     {
         if (busy || offer is not { Asset: not null } release) return;
-        var notes = string.Join("\n", Notes(release.Notes).Take(6).Select(line => "• " + Short(line)));
-        if (MessageBox.Show(this, $"Установить VM-RU Duo {release.Version}?\n\n{notes}",
+        if (MessageBox.Show(this, $"Установить VM-RU Duo {release.Version}?",
             "Обновление лаунчера", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
             != DialogResult.Yes) return;
-        await WorkAsync(() => Task.Run(() => LauncherUpdate.BeginAsync(release, FromWorker, cancellation.Token)));
+        await WorkAsync("Проверяем файл обновления…",
+            () => Task.Run(() => LauncherUpdate.BeginAsync(release, FromWorker, cancellation.Token)));
     }
 
-    private async Task WorkAsync(Func<Task> action)
+    private async Task WorkAsync(string message, Func<Task> action)
     {
         if (busy || closing) return;
         busy = true;
         play.Enabled = update.Enabled = false;
-        SetStatus("Подготавливаем запуск…", null);
+        SetStatus(new(message));
         try
         {
             await action();
@@ -320,12 +422,8 @@ internal sealed partial class LauncherForm : Form
         catch (Exception ex)
         {
             Diagnostics.Error(ex.ToString());
-            if (!IsDisposed)
-            {
-                SetStatus(ex is IOException or TimeoutException ? ex.Message :
-                    "Операция не завершена. Подробности в журнале.", 0);
-                status.ForeColor = Color.Salmon;
-            }
+            if (!IsDisposed) SetStatus(new(ex is IOException or TimeoutException ? ex.Message :
+                "Операция не завершена. Подробности в журнале.", IsError: true));
         }
         finally
         {
@@ -340,32 +438,14 @@ internal sealed partial class LauncherForm : Form
 
     private void ToggleLog()
     {
-        console.Visible = !console.Visible;
-        if (console.Visible) AppendLog();
-        Invalidate();
-    }
-
-    private void AppendLog()
-    {
-        foreach (var line in Diagnostics.Drain())
-        {
-            log.SelectionStart = log.TextLength;
-            log.SelectionColor = line.Level switch
-            {
-                LogLevel.Error => Color.Salmon, LogLevel.Warning => Gold, _ => Ink
-            };
-            log.AppendText(line.Format() + Environment.NewLine);
-        }
-        if (log.TextLength > 300_000)
-        {
-            log.Select(0, log.TextLength - 240_000);
-            log.SelectedText = "";
-        }
-        if (console.Visible)
-        {
-            log.SelectionStart = log.TextLength;
-            log.ScrollToCaret();
-        }
+        consoleOpen = !consoleOpen;
+        console.Visible = consoleOpen;
+        FitConsole();
+        terminal.Text = consoleOpen ? "⌃" : ">_";
+        terminal.AccessibleName = consoleOpen ? "Свернуть журнал запуска" : "Открыть журнал запуска";
+        if (!consoleOpen) return;
+        log.Append(Diagnostics.Drain());
+        log.ScrollToEnd();
     }
 
     private void CopyLog()
@@ -379,70 +459,135 @@ internal sealed partial class LauncherForm : Form
         { Diagnostics.Warn($"Не удалось скопировать журнал: {ex.Message}"); }
     }
 
-    private void FromWorker(string message, int? value)
+    private void FromWorker(LauncherStatus status)
     {
         if (IsDisposed || !IsHandleCreated) return;
-        try { BeginInvoke(() => SetStatus(message, value)); }
+        try { BeginInvoke(() => { if (busy && !closing) SetStatus(status); }); }
         catch (InvalidOperationException) when (IsDisposed || !IsHandleCreated) { }
     }
 
-    private void SetStatus(string message, int? value)
+    private void SetStatus(LauncherStatus state)
     {
-        status.ForeColor = Ink;
-        status.Text = message;
-        progress = value;
-        Invalidate();
+        statusIcon.ForeColor = state.IsError ? Error : busy ? Gold : Ready;
+        statusText.ForeColor = state.IsError ? Error : Ink;
+        statusText.Text = state.Message;
+        metrics.Text = state.Download?.Details ?? "";
+        metrics.Visible = state.Download is not null;
+        rail.UpdateProgress(state.Download?.Fraction);
+        FitFooter();
     }
 
-    private int Dpi(int value) => (int)Math.Round(value * (DeviceDpi / 96.0));
-
-    private static void Configure(Label label, string text, Font font, Color color)
+    private static string[] Notes(string markdown)
     {
-        label.Text = text;
-        label.Font = font;
-        label.ForeColor = color;
-        label.BackColor = Color.Transparent;
-        label.UseMnemonic = false;
-    }
-
-    private static void Configure(Button button, string text, Font font)
-    {
-        var primary = text == "Играть";
-        button.Text = text;
-        button.Font = font;
-        button.ForeColor = primary ? Color.FromArgb(33, 22, 12) : Ink;
-        button.BackColor = primary ? Gold : PanelColor;
-        button.Cursor = Cursors.Hand;
-        button.UseVisualStyleBackColor = false;
-        button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderColor = primary ? Color.FromArgb(252, 205, 124) : Color.FromArgb(143, 111, 69);
-        button.FlatAppearance.BorderSize = primary ? 2 : 1;
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(245, 196, 115) : Color.FromArgb(62, 49, 33);
-    }
-
-    private static string[] Notes(string text) => text.Split('\n')
-        .Select(line => line.Trim().TrimStart('-', '*', '•').Trim())
-        .Where(line => line.Length > 0 && !line.StartsWith('#') && !line.StartsWith("!["))
-        .Select(line => MarkdownLink().Replace(line, "$1").Replace("**", "").Replace("`", ""))
-        .ToArray();
-
-    private void SetNews(string[] items)
-    {
-        for (var index = 0; index < newsItems.Length; index++)
+        var lines = markdown.Replace("\r", "").Split('\n');
+        var items = new List<string>();
+        foreach (var raw in lines)
         {
-            var line = index < items.Length ? "• " + items[index] : "";
-            newsItems[index].Text = line;
-            newsTips.SetToolTip(newsItems[index], line);
+            var line = raw.Trim();
+            if (Bullet().Match(line) is { Success: true } match)
+                items.Add(CleanNote(match.Groups[1].Value));
+            else if (items.Count > 0 && line.Length > 0)
+            {
+                if (!char.IsWhiteSpace(raw[0])) break;
+                items[^1] += " " + CleanNote(line);
+            }
         }
+        if (items.Count > 0) return [.. items.Where(item => item.Length > 0)];
+        return [.. lines.Select(line => line.Trim())
+            .Where(line => line.Length > 0 && !line.StartsWith('#') && !line.StartsWith("!["))
+            .Select(CleanNote).Where(line => line.Length > 0)];
     }
 
-    private static string Short(string text) => text.Length <= 94 ? text : text[..91] + "…";
+    private static string CleanNote(string line) =>
+        MarkdownLink().Replace(line, match => match.Value[0] == '!' ? "" : match.Groups[1].Value)
+            .Replace("**", "").Replace("`", "").Trim();
 
-    [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)")]
-    private static partial Regex MarkdownLink();
+    private void SetNews(string tag, string[] items)
+    {
+        newsVersion.Text = $"Сборка {tag}";
+        if (news.SequenceEqual(items)) return;
+        news = items;
+        RenderNews();
+    }
+
+    private void RenderNews()
+    {
+        changelog.Clear();
+        for (var index = 0; index < news.Length; index++)
+        {
+            if (index > 0) changelog.AppendText(Environment.NewLine);
+            changelog.Select(changelog.TextLength, 0);
+            changelog.SelectionHangingIndent = Dpi(20);
+            changelog.SelectionColor = Gold;
+            changelog.AppendText("◆  ");
+            changelog.SelectionColor = Ink;
+            changelog.AppendText(news[index]);
+        }
+        changelog.Select(0, 0);
+        changelog.ScrollToCaret();
+    }
+
+    private int Dpi(int value) => LauncherPalette.Scale(value, DeviceDpi);
+
+    private static TableLayoutPanel Table(int columns, bool autoSize = false, int rows = 1)
+    {
+        var table = new TableLayoutPanel
+        {
+            AutoSize = autoSize, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Color.Transparent, Dock = DockStyle.Fill, Margin = Padding.Empty,
+            ColumnCount = columns, RowCount = rows
+        };
+        if (columns == 1) table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return table;
+    }
+
+    private static Label MakeLabel(string text, Color color, Font? font = null)
+    {
+        var label = new Label
+        {
+            AutoSize = true, Text = text, ForeColor = color, BackColor = Color.Transparent,
+            Margin = Padding.Empty, UseMnemonic = false
+        };
+        if (font is not null) label.Font = font;
+        return label;
+    }
+
+    private static Button MakeButton(string text)
+    {
+        var button = new Button
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 30), Padding = new Padding(9, 1, 9, 1),
+            Text = text, UseMnemonic = false, Margin = Padding.Empty, Cursor = Cursors.Hand,
+            ForeColor = Ink, BackColor = Color.FromArgb(36, 41, 47), FlatStyle = FlatStyle.Flat
+        };
+        button.FlatAppearance.BorderColor = Color.FromArgb(88, 85, 80);
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(53, 56, 59);
+        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(41, 40, 37);
+        return button;
+    }
+
+    private static Panel SurfacePanel() => new()
+    {
+        Dock = DockStyle.Fill, Padding = new Padding(0, 1, 0, 0), Margin = Padding.Empty,
+        BackColor = Line
+    };
 
     private static Stream Asset(string name) =>
         Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+
+    private static Bitmap LoadBitmap(string name)
+    {
+        using var stream = Asset(name);
+        using var image = Image.FromStream(stream);
+        return new Bitmap(image);
+    }
+
+    [GeneratedRegex(@"^(?:[-*•]|\d+\.)\s+(.+)$")]
+    private static partial Regex Bullet();
+
+    [GeneratedRegex(@"!?\[([^\]]*)\]\([^)]*\)")]
+    private static partial Regex MarkdownLink();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int enabled, int size);

@@ -20,7 +20,7 @@ if (args is ["--update-test", var executable, var version])
     Directory.CreateDirectory(cache);
     File.Copy(archive.FullName, Path.Combine(cache, asset.Sha256), overwrite: true);
     await LauncherUpdate.BeginAsync(new LauncherRelease("v1.2.0", "QA", asset, Version.Parse(version)),
-        (message, _) => Console.WriteLine(message), CancellationToken.None);
+        Console.WriteLine, CancellationToken.None);
     return;
 }
 

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 
@@ -76,7 +75,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
     }
 
     internal async Task<bool> InstallAsync(ReleaseInfo release, ProfileState? previous, string? testSave,
-        Action<string, int?> status, CancellationToken cancel)
+        Action<LauncherStatus> status, CancellationToken cancel)
     {
         var desired = release.Manifest;
         var expected = GaleDatabase.Mods(desired, paths.Live);
@@ -85,7 +84,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             previous is null && (record is not null || Directory.Exists(paths.Live)))
             throw new IOException("Имя профиля уже используется в Gale.");
         var remove = RemovedFiles(previous?.Manifest, desired);
-        status($"Проверяем файлы · {desired.Packages.Count} модов", null);
+        status(new($"Проверяем файлы · {desired.Packages.Count} модов"));
         var change = Changes(paths.Live, desired, cancel);
         var extras = ExtraBinaries(paths.Live, desired, remove).ToList();
         var metadataCurrent = record is not null && GaleDatabase.Matches(record.Mods, expected);
@@ -104,7 +103,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         }
         var sources = await FetchAsync(change.Where(item => !fromGale.ContainsKey(item.Path)).ToList(),
             release, status, cancel);
-        status("Подготавливаем профиль Gale…", 87);
+        status(new("Подготавливаем профиль Gale…"));
         GameEnvironment.EnsureClosed();
         Storage.CheckLink(paths.Work);
         Directory.CreateDirectory(paths.Work);
@@ -135,7 +134,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                 var group = groups[index];
                 var cached = group.Count(item => fromGale.ContainsKey(item.Path));
                 var label = group.Key == "payload" ? "моды VM-RU и общие настройки" : group.Key;
-                status($"Установка · {index + 1}/{groups.Count} пакетов", 88 + 9 * index / groups.Count);
+                status(new($"Установка · {index + 1}/{groups.Count} пакетов"));
                 Diagnostics.Write($"Устанавливаем {label}: {group.Count()} файлов, из кэша Gale {cached}.");
                 using var zip = sources.TryGetValue(group.Key, out var archive) ? ZipFile.OpenRead(archive) : null;
                 foreach (var item in group)
@@ -159,7 +158,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                     }
                 }
             }
-            status("Проверяем файлы и версии…", null);
+            status(new("Проверяем файлы и версии…"));
             if (Changes(paths.Stage, desired, cancel).Count != 0)
                 throw new InvalidDataException("Проверка подготовленного профиля не прошла.");
             if (ExtraBinaries(paths.Stage, desired, []).Any())
@@ -245,7 +244,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
     }
 
     private async Task<Dictionary<string, string>> FetchAsync(List<ManagedFile> changes, ReleaseInfo release,
-        Action<string, int?> status, CancellationToken cancel)
+        Action<LauncherStatus> status, CancellationToken cancel)
     {
         var ids = changes.Select(item => item.Package).Distinct().ToList();
         if (ids.Count == 0) return [];
@@ -258,7 +257,6 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         long lastBytes = 0;
         var sample = Stopwatch.StartNew();
         var finished = 0;
-        var russian = CultureInfo.GetCultureInfo("ru-RU");
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
 
         void Report()
@@ -271,10 +269,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                 var received = archives.Values.Sum(archive => archive.Received);
                 var total = archives.Values.Any(archive => archive.Total is null)
                     ? (long?)null : archives.Values.Sum(archive => archive.Total!.Value);
-                var amount = (received / 1_000_000d).ToString("0.#", russian);
-                if (total.HasValue) amount += " из " + (total.Value / 1_000_000d).ToString("0.#", russian);
-                status($"Загрузка · {finished}/{ids.Count} пакетов · {amount} МБ · {(rate / 1_000_000).ToString("0.0", russian)} МБ/с",
-                    total > 0 ? (int)Math.Clamp(received * 85.0 / total.Value, 0, 85) : null);
+                status(new("Загрузка пакетов", new(finished, ids.Count, received, total, rate)));
             }
         }
 

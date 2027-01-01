@@ -41,17 +41,15 @@ internal static class LauncherUpdate
         }
     }
 
-    internal static async Task BeginAsync(LauncherRelease release, Action<string, int?> status,
+    internal static async Task BeginAsync(LauncherRelease release, Action<LauncherStatus> status,
         CancellationToken cancel)
     {
         var asset = release.Asset ?? throw new IOException("Файл обновления отсутствует в релизе.");
         if (release.Version <= Current) throw new IOException("Лаунчер уже обновлён.");
         var staging = Path.Combine(AppRoot, "downloads");
         var feed = new ReleaseFeed(staging);
-        status("Загружаем обновление лаунчера…", 0);
-        var downloaded = await feed.CachedAsync(asset, cancel, (bytes, total, _) =>
-            status($"Обновление лаунчера · {bytes / 1_000_000d:0.0} МБ",
-                total > 0 ? (int)Math.Clamp(bytes * 100d / total.Value, 0, 100) : null));
+        var downloaded = await feed.DownloadWithStatusAsync(asset, "Обновление лаунчера", status, cancel);
+        status(new("Подготавливаем установку обновления…"));
         cancel.ThrowIfCancellationRequested();
         var token = Guid.NewGuid().ToString("N");
         var helper = Signal(token, "exe");
@@ -152,11 +150,11 @@ internal static class LauncherUpdate
     // The 1.0.1 launcher uses this handshake when moving to the first interactive updater.
 
     internal static async Task<bool> TryAsync(ReleaseInfo release, ReleaseFeed feed,
-        Action<string, int?> status, CancellationToken cancel, string? testProfile)
+        Action<LauncherStatus> status, CancellationToken cancel, string? testProfile)
     {
         if (release.Launcher is not ReleaseAsset asset || release.LauncherVersion is not Version version ||
             version <= Current) return false;
-        status("Обновляем лаунчер…", null);
+        status(new("Обновляем лаунчер…"));
         var path = Executable(version);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (!File.Exists(path) || Storage.Hash(path) != asset.Sha256)
