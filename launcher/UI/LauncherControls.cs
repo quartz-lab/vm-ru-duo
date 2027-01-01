@@ -1,187 +1,193 @@
 using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using static Duo.LauncherPalette;
 
 namespace Duo;
 
 internal static class LauncherPalette
 {
-    internal static readonly Color Ink = Color.FromArgb(245, 239, 226);
-    internal static readonly Color Muted = Color.FromArgb(189, 189, 190);
-    internal static readonly Color Gold = Color.FromArgb(227, 181, 111);
-    internal static readonly Color Line = Color.FromArgb(61, 65, 70);
-    internal static readonly Color Surface = Color.FromArgb(23, 28, 35);
-    internal static readonly Color Well = Color.FromArgb(15, 19, 24);
-    internal static readonly Color Ready = Color.FromArgb(154, 193, 148);
+    internal static readonly Color Ink = Color.FromArgb(245, 245, 245);
+    internal static readonly Color Muted = Color.FromArgb(194, 194, 196);
+    internal static readonly Color Gold = Color.FromArgb(232, 188, 125);
+    internal static readonly Color Line = Color.FromArgb(76, 80, 85);
+    internal static readonly Color Surface = Color.FromArgb(31, 34, 39);
+    internal static readonly Color Well = Color.FromArgb(22, 24, 29);
+    internal static readonly Color Ready = Color.FromArgb(129, 210, 124);
     internal static readonly Color Error = Color.FromArgb(255, 156, 142);
 
-    internal static int Scale(int value, int dpi) => (int)Math.Round(value * dpi / 96d);
-}
-
-internal sealed class ScenePanel(Bitmap scene) : Panel
-{
-    private Bitmap? cover;
-
-    protected override void OnPaintBackground(PaintEventArgs e) => DrawScene(e.Graphics, Point.Empty);
-
-    internal void DrawScene(Graphics graphics, Point offset)
+    internal static GraphicsPath Rounded(RectangleF bounds, float radius)
     {
-        if (Width < 1 || Height < 1) return;
-        if (cover?.Size != ClientSize)
-        {
-            cover?.Dispose();
-            cover = new Bitmap(Width, Height);
-            using var canvas = Graphics.FromImage(cover);
-            canvas.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            var scale = Math.Max((double)Width / scene.Width, (double)Height / scene.Height);
-            var width = (float)(scene.Width * scale);
-            var height = (float)(scene.Height * scale);
-            var target = new RectangleF((Width - width) / 2, (Height - height) * 0.43f, width, height);
-            canvas.DrawImage(scene, target);
-
-            using var shade = new LinearGradientBrush(ClientRectangle, Color.Black, Color.Black, 0f)
-            {
-                InterpolationColors = new ColorBlend
-                {
-                    Positions = [0, 0.34f, 0.64f, 1],
-                    Colors = [Color.FromArgb(173, 9, 14, 20), Color.FromArgb(114, 9, 14, 20),
-                        Color.FromArgb(10, 9, 14, 20), Color.FromArgb(85, 9, 14, 20)]
-                }
-            };
-            canvas.FillRectangle(shade, ClientRectangle);
-            using var lowerShade = new LinearGradientBrush(ClientRectangle,
-                Color.FromArgb(0, 11, 16, 20), Color.FromArgb(105, 11, 16, 20), 90f);
-            canvas.FillRectangle(lowerShade, ClientRectangle);
-        }
-        graphics.DrawImageUnscaled(cover, -offset.X, -offset.Y);
-    }
-
-    protected override void OnResize(EventArgs e)
-    {
-        base.OnResize(e);
-        Invalidate(invalidateChildren: true);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) cover?.Dispose();
-        base.Dispose(disposing);
+        var path = new GraphicsPath();
+        var diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        path.AddRoundedRectangle(bounds, new SizeF(diameter, diameter));
+        return path;
     }
 }
 
-internal sealed class PlayButton : Button
-{
-    private readonly Bitmap plate;
-    private bool pointerInside;
-    private bool pressed;
+internal enum Glyph { None, Play, Terminal, Copy, Folder, Chevron, Minimize, Maximize, Restore, Close }
 
-    internal PlayButton(Bitmap plate)
+internal sealed class LauncherButton : Button
+{
+    private bool hovered;
+    private Glyph icon;
+
+    internal LauncherButton(string text, Glyph icon = Glyph.None, Color? background = null)
     {
-        this.plate = plate;
-        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer, true);
+        this.icon = icon;
+        Text = text;
+        UseMnemonic = false;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        BackColor = Color.Transparent;
+        BackColor = background ?? Well;
+        ForeColor = Ink;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+            ControlStyles.ResizeRedraw, true);
     }
+
+    internal bool SetGlyph(Glyph value)
+    {
+        if (icon == value) return false;
+        icon = value;
+        Invalidate();
+        return true;
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) { }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var origin = new Point();
-        Control? current = this;
-        while (current is not (null or ScenePanel))
+        if (Width <= 1 || Height <= 1) return;
+        var graphics = e.Graphics;
+        using var background = new SolidBrush(BackColor);
+        graphics.FillRectangle(background, ClientRectangle);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var scale = DeviceDpi / 96f;
+        var primary = icon == Glyph.Play;
+        var hasPlate = primary || icon is Glyph.None or Glyph.Terminal or Glyph.Copy or Glyph.Folder;
+        var pressed = Capture && hovered && MouseButtons == MouseButtons.Left;
+        if (hasPlate)
         {
-            origin.Offset(current.Location);
-            current = current.Parent;
+            var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using var plate = Rounded(bounds, (primary ? 10 : 7) * scale);
+            var (top, bottom, border) = PlateColors(primary, pressed, hovered && Enabled, Enabled);
+            using var fill = new LinearGradientBrush(bounds, top, bottom, LinearGradientMode.Vertical);
+            using var outline = new Pen(border);
+            graphics.FillPath(fill, plate);
+            graphics.DrawPath(outline, plate);
         }
-        if (current is ScenePanel scene)
+        else if (hovered)
         {
-            var state = e.Graphics.Save();
-            e.Graphics.SetClip(ClientRectangle, CombineMode.Intersect);
-            scene.DrawScene(e.Graphics, origin);
-            e.Graphics.Restore(state);
+            using var fill = new SolidBrush(icon == Glyph.Close ? Color.FromArgb(171, 42, 48) :
+                Color.FromArgb(54, 57, 62));
+            graphics.FillRectangle(fill, ClientRectangle);
         }
-        var offset = pressed ? LauncherPalette.Scale(1, DeviceDpi) : 0;
-        var width = Math.Min(Width, (int)Math.Round((Height - offset) * (double)plate.Width / plate.Height));
-        var height = (int)Math.Round(width * (double)plate.Height / plate.Width);
-        if (width <= 0 || height <= 0) return;
-        var bounds = new Rectangle(0, (Height - height) / 2 + offset, width, height);
-        var brightness = !Enabled ? 0.68f : pressed ? 0.84f : pointerInside || Focused ? 1.12f : 1f;
-        using var colors = new ImageAttributes();
-        colors.SetColorMatrix(new ColorMatrix
+
+        var color = Enabled ? Ink : Muted;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        var textWidth = Text.Length == 0 ? 0 : TextRenderer.MeasureText(graphics, Text, Font, Size.Empty, flags).Width;
+        var glyphWidth = icon == Glyph.None ? 0 : (primary ? 23 : icon == Glyph.Folder ? 21 : 18) * scale;
+        var gap = textWidth > 0 && glyphWidth > 0 ? (primary ? 22 : 12) * scale : 0;
+        var start = (Width - textWidth - glyphWidth - gap) / 2;
+        if (glyphWidth > 0) PaintGlyph(graphics, color, start, Height / 2f, glyphWidth, scale);
+        if (textWidth > 0)
         {
-            Matrix00 = brightness, Matrix11 = brightness, Matrix22 = brightness,
-            Matrix33 = Enabled ? 1 : 0.69f
-        });
-        e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        e.Graphics.DrawImage(plate, bounds, 0, 0, plate.Width, plate.Height, GraphicsUnit.Pixel, colors);
-        e.Graphics.DrawShadowedText(Text, Font, bounds, Enabled ? LauncherPalette.Ink : LauncherPalette.Muted,
-            StringAlignment.Center, DeviceDpi);
+            var textLeft = (int)Math.Round(start + glyphWidth + gap);
+            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(textLeft, 0, textWidth + 2, Height),
+                color, flags);
+        }
         if (Focused && ShowFocusCues)
+            ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -(int)(4 * scale),
+                -(int)(4 * scale)), Ink, BackColor);
+    }
+
+    private static (Color Top, Color Bottom, Color Border) PlateColors(bool primary, bool pressed,
+        bool hovered, bool enabled)
+    {
+        if (primary)
         {
-            var inset = LauncherPalette.Scale(8, DeviceDpi);
-            var focus = Rectangle.Inflate(bounds, -inset, -inset);
-            ControlPaint.DrawFocusRectangle(e.Graphics, focus, LauncherPalette.Ink, LauncherPalette.Well);
+            var top = !enabled ? 0x507E58 : pressed ? 0x477450 : hovered ? 0x639A6E : 0x598F63;
+            var bottom = !enabled ? 0x496E50 : pressed ? 0x426B4A : hovered ? 0x588C62 : 0x4F8158;
+            return (Rgb(top), Rgb(bottom), Rgb(enabled ? 0x75A97E : 0x608367));
         }
+        return (Rgb(pressed ? 0x222529 : hovered ? 0x373B41 : 0x2B2E32),
+            Rgb(hovered && !pressed ? 0x303439 : 0x26292D), Rgb(0x585C61));
     }
 
-    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); pointerInside = true; Invalidate(); }
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); pointerInside = false; pressed = false; Invalidate(); }
-    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); pressed = e.Button == MouseButtons.Left; Invalidate(); }
-    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); pressed = false; Invalidate(); }
-    protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); pressed = false; Invalidate(); }
-    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Space) { pressed = true; Invalidate(); } }
-    protected override void OnKeyUp(KeyEventArgs e) { base.OnKeyUp(e); if (e.KeyCode == Keys.Space) { pressed = false; Invalidate(); } }
-    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); pressed = false; Invalidate(); }
-    protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); pressed = false; Invalidate(); }
-}
+    private static Color Rgb(int rgb) => Color.FromArgb(unchecked((int)0xff000000) | rgb);
 
-internal sealed class SceneTitle : Control
-{
-    protected override void OnPaint(PaintEventArgs e)
+    private void PaintGlyph(Graphics g, Color color, float left, float middle, float size, float scale)
     {
-        e.Graphics.DrawShadowedText(Text, Font, ClientRectangle, ForeColor, StringAlignment.Near, DeviceDpi);
-    }
-
-    internal SceneTitle()
-    {
-        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer, true);
-        TabStop = false;
-        AccessibleRole = AccessibleRole.StaticText;
-    }
-}
-
-internal static class TextShadow
-{
-    internal static void DrawShadowedText(this Graphics graphics, string text, Font font,
-        RectangleF bounds, Color color, StringAlignment alignment, int dpi)
-    {
-        using var format = new StringFormat(StringFormat.GenericTypographic)
+        var center = left + size / 2;
+        var state = g.Save();
+        g.TranslateTransform(center, middle);
+        g.ScaleTransform(scale, scale);
+        using var pen = new Pen(color, 1.8f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+        switch (icon)
         {
-            Alignment = alignment, LineAlignment = StringAlignment.Center,
-            FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip
-        };
-        using var shadow = new SolidBrush(Color.FromArgb(43, 0, 0, 0));
-        using var ink = new SolidBrush(color);
-        var pixel = dpi / 96f;
-        graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        for (var index = -2; index <= 2; index++)
-        {
-            var offset = bounds;
-            offset.Offset(index * pixel, (2 + Math.Abs(index)) * pixel);
-            graphics.DrawString(text, font, shadow, offset, format);
+            case Glyph.Play:
+                using (var fill = new SolidBrush(color))
+                using (var path = new GraphicsPath())
+                {
+                    path.AddPolygon([new PointF(-10, -10), new PointF(10, 0), new PointF(-10, 10)]);
+                    g.FillPath(fill, path);
+                    g.DrawPath(pen, path);
+                }
+                break;
+            case Glyph.Terminal:
+                g.DrawLines(pen, [new PointF(-9, -6), new PointF(-1, 0), new PointF(-9, 6)]);
+                g.DrawLine(pen, 2, 6, 10, 6);
+                break;
+            case Glyph.Copy:
+                g.DrawLines(pen, [new PointF(-5, -6), new PointF(-8, -6), new PointF(-8, 9),
+                    new PointF(4, 9), new PointF(4, 6)]);
+                g.DrawPolygon(pen, [new PointF(-4, -10), new PointF(3, -10), new PointF(8, -5),
+                    new PointF(8, 5), new PointF(-4, 5)]);
+                g.DrawLines(pen, [new PointF(3, -10), new PointF(3, -5), new PointF(8, -5)]);
+                break;
+            case Glyph.Folder:
+                g.DrawPolygon(pen, [new PointF(-10, -8), new PointF(-4, -8), new PointF(-1, -5),
+                    new PointF(9, -5), new PointF(10, -4), new PointF(10, 7),
+                    new PointF(9, 8), new PointF(-10, 8)]);
+                break;
+            case Glyph.Chevron:
+                g.DrawLines(pen, [new PointF(-7, 4), new PointF(0, -3), new PointF(7, 4)]);
+                break;
+            case Glyph.Minimize:
+                g.DrawLine(pen, -7, 0, 7, 0);
+                break;
+            case Glyph.Maximize:
+                g.DrawRectangle(pen, -7, -7, 14, 14);
+                break;
+            case Glyph.Restore:
+                g.DrawRectangle(pen, -7, -4, 11, 11);
+                g.DrawLines(pen, [new PointF(-4, -5), new PointF(-4, -7), new PointF(7, -7),
+                    new PointF(7, 4), new PointF(5, 4)]);
+                break;
+            case Glyph.Close:
+                g.DrawLine(pen, -7, -7, 7, 7);
+                g.DrawLine(pen, -7, 7, 7, -7);
+                break;
         }
-        graphics.DrawString(text, font, ink, bounds, format);
+        g.Restore(state);
     }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Invalidate(); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Invalidate(); }
+    protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); Invalidate(); }
 }
 
 internal sealed class DownloadRail : Control
 {
-    private double? fraction;
+    private int percent = -1;
 
     internal DownloadRail()
     {
-        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+            ControlStyles.ResizeRedraw, true);
+        BackColor = Well;
         AccessibleRole = AccessibleRole.ProgressBar;
         AccessibleName = "Прогресс загрузки";
         TabStop = false;
@@ -189,38 +195,25 @@ internal sealed class DownloadRail : Control
 
     internal void UpdateProgress(double? value)
     {
-        if (fraction == value) return;
-        fraction = value;
-        AccessibleDescription = value is double ratio ? $"{(int)(ratio * 100)}%" : "";
+        var progress = value is double ratio ? (int)(ratio * 100) : -1;
+        if (progress == percent) return;
+        percent = progress;
+        AccessibleDescription = percent >= 0 ? $"{percent}%" : "";
         Invalidate();
-        AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        if (Width < 1 || Height < 1) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var shape = new GraphicsPath();
-        shape.AddRoundedRectangle(bounds, new SizeF(bounds.Height, bounds.Height));
-        using var rail = new SolidBrush(LauncherPalette.Well);
-        using var border = new Pen(LauncherPalette.Line);
-        e.Graphics.FillPath(rail, shape);
-        if (fraction > 0)
-        {
-            var fill = RectangleF.Inflate(bounds, -1f, -1f);
-            fill.Width *= (float)fraction.Value;
-            if (fill.Width > 0 && fill.Height > 0)
-            {
-                using var filled = new GraphicsPath();
-                var arc = Math.Min(fill.Width, fill.Height);
-                filled.AddRoundedRectangle(fill, new SizeF(arc, arc));
-                using var brass = new LinearGradientBrush(fill,
-                    Color.FromArgb(238, 191, 112), Color.FromArgb(142, 91, 45), 90f);
-                e.Graphics.FillPath(brass, filled);
-            }
-        }
-        e.Graphics.DrawPath(border, shape);
+        using var rail = new SolidBrush(Color.FromArgb(58, 63, 66));
+        using var track = Rounded(ClientRectangle, Height / 2f);
+        e.Graphics.FillPath(rail, track);
+        if (percent <= 0) return;
+        using var ink = new SolidBrush(Ready);
+        using var fill = Rounded(new RectangleF(0, 0, Width * percent / 100f, Height), Height / 2f);
+        e.Graphics.FillPath(ink, fill);
     }
 }
 
@@ -233,8 +226,8 @@ internal class DarkTextBox : RichTextBox
         DetectUrls = false;
         ScrollBars = RichTextBoxScrollBars.Vertical;
         BorderStyle = BorderStyle.None;
-        ForeColor = LauncherPalette.Ink;
-        BackColor = LauncherPalette.Well;
+        ForeColor = Ink;
+        BackColor = Well;
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -252,44 +245,63 @@ internal sealed class LogView : DarkTextBox
     internal void Append(LogLine[] lines)
     {
         if (lines.Length == 0) return;
+        const int WmSetRedraw = 0x000B, EmGetScrollPos = 0x04DD, EmSetScrollPos = 0x04DE;
         var selectionStart = SelectionStart;
         var selectionLength = SelectionLength;
         var atEnd = selectionLength == 0 &&
             (TextLength == 0 || GetPositionFromCharIndex(TextLength - 1).Y < ClientSize.Height);
         var scroll = new Point();
-        SendMessage(Handle, 0x04DD, 0, ref scroll); // EM_GETSCROLLPOS
+        SendMessage(Handle, EmGetScrollPos, 0, ref scroll);
 
-        foreach (var line in lines)
+        SendMessage(Handle, WmSetRedraw, 0, 0);
+        try
         {
-            if (TextLength > 0) AppendText(Environment.NewLine);
-            Select(TextLength, 0);
-            SelectionColor = line.Level switch
+            foreach (var line in lines)
             {
-                LogLevel.Error => LauncherPalette.Error,
-                LogLevel.Warning => LauncherPalette.Gold,
-                _ => LauncherPalette.Ink
-            };
-            AppendText(line.Format());
-        }
+                Select(TextLength, 0);
+                SelectionColor = line.Level switch
+                {
+                    LogLevel.Error => Error,
+                    LogLevel.Warning => Gold,
+                    _ => Ready
+                };
+                var tag = line.Level switch
+                {
+                    LogLevel.Error => "ERROR",
+                    LogLevel.Warning => "WARN",
+                    LogLevel.Success => "OK",
+                    _ => "INFO"
+                };
+                SelectedText = $"[{tag}]";
+                Select(TextLength, 0);
+                SelectionColor = Ink;
+                SelectedText = $" {line.Time:HH:mm:ss}  {line.Text}{Environment.NewLine}";
+            }
 
-        var removed = 0;
-        if (TextLength > 300_000) // The session file retains the full log.
-        {
-            removed = GetFirstCharIndexFromLine(GetLineFromCharIndex(TextLength - 240_000) + 1);
-            if (removed > 0)
+            var removed = 0;
+            if (TextLength > 300_000) // The session file retains the full log.
             {
-                Select(0, removed);
-                SelectedText = "";
+                removed = Math.Max(0, GetFirstCharIndexFromLine(GetLineFromCharIndex(TextLength - 240_000) + 1));
+                if (removed > 0)
+                {
+                    Select(0, removed);
+                    SelectedText = "";
+                }
+            }
+
+            if (atEnd) ScrollToEnd();
+            else
+            {
+                var start = Math.Max(0, selectionStart - removed);
+                var end = Math.Max(0, selectionStart + selectionLength - removed);
+                Select(start, end - start);
+                if (removed == 0) SendMessage(Handle, EmSetScrollPos, 0, ref scroll);
             }
         }
-
-        if (atEnd) ScrollToEnd();
-        else
+        finally
         {
-            var start = Math.Max(0, selectionStart - Math.Max(0, removed));
-            var end = Math.Max(0, selectionStart + selectionLength - Math.Max(0, removed));
-            Select(start, end - start);
-            if (removed <= 0) SendMessage(Handle, 0x04DE, 0, ref scroll); // EM_SETSCROLLPOS
+            SendMessage(Handle, WmSetRedraw, 1, 0);
+            Invalidate();
         }
     }
 
@@ -298,6 +310,9 @@ internal sealed class LogView : DarkTextBox
         Select(TextLength, 0);
         ScrollToCaret();
     }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, int message, nint wParam, nint lParam);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern nint SendMessage(nint hwnd, int message, nint wParam, ref Point point);

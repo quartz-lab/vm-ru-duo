@@ -55,7 +55,7 @@ internal sealed class ReleaseFeed
                     await CurrentPackAsync(cancel);
                 var remote = published.Release;
                 var manifest = remote.Manifest;
-                Diagnostics.Write($"GitHub подтвердил состав сборки {manifest.Version}.");
+                Diagnostics.Success($"GitHub подтвердил состав сборки {manifest.Version}.");
                 if (installed is not null && Version.Parse(installed.Version) > Version.Parse(manifest.Version))
                     return new(installed, null, null, null, null, "Установленная сборка новее опубликованной.");
                 return remote;

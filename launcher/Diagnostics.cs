@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Duo;
 
-internal enum LogLevel { Info, Warning, Error }
+internal enum LogLevel { Info, Success, Warning, Error }
 
 internal sealed record LogLine(DateTimeOffset Time, LogLevel Level, string Text)
 {
@@ -10,6 +10,7 @@ internal sealed record LogLine(DateTimeOffset Time, LogLevel Level, string Text)
     {
         LogLevel.Warning => "ПРЕДУПР",
         LogLevel.Error => "ОШИБКА",
+        LogLevel.Success => "OK",
         _ => "ИНФО"
     }}] {Text}";
 }
@@ -17,6 +18,7 @@ internal sealed record LogLine(DateTimeOffset Time, LogLevel Level, string Text)
 internal static partial class Diagnostics
 {
     private static readonly object LogLock = new();
+    private static readonly object PendingLock = new();
     private static readonly string Session = $"launcher-{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}.log";
     private static readonly Queue<LogLine> Pending = new();
     internal static string Root => Path.Combine(
@@ -25,12 +27,13 @@ internal static partial class Diagnostics
     internal static string SessionPath => Path.Combine(LogDirectory, Session);
 
     internal static void Write(string message) => Record(LogLevel.Info, message);
+    internal static void Success(string message) => Record(LogLevel.Success, message);
     internal static void Warn(string message) => Record(LogLevel.Warning, message);
     internal static void Error(string message) => Record(LogLevel.Error, message);
 
     internal static LogLine[] Drain()
     {
-        lock (LogLock)
+        lock (PendingLock)
         {
             var lines = Pending.ToArray();
             Pending.Clear();
@@ -51,8 +54,11 @@ internal static partial class Diagnostics
                         : "[URL]");
                 safe = Credential().IsMatch(safe) ? "[строка содержит защищённые данные]" : safe;
                 var line = new LogLine(time, level, safe);
-                if (Pending.Count == 2000) Pending.Dequeue();
-                Pending.Enqueue(line);
+                lock (PendingLock)
+                {
+                    if (Pending.Count == 2000) Pending.Dequeue();
+                    Pending.Enqueue(line);
+                }
                 try
                 {
                     Directory.CreateDirectory(LogDirectory);

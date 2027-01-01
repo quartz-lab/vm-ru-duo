@@ -7,17 +7,15 @@
     <Nullable>enable</Nullable>
     <AssemblyName>VM-RU-Duo</AssemblyName>
     <RootNamespace>Duo</RootNamespace>
-    <Version Condition="'$(Version)' == ''">1.4.0</Version>
+    <Version Condition="'$(Version)' == ''">1.4.1</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>Assets\duo.ico</ApplicationIcon>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets\settlement.jpg" LogicalName="settlement.jpg" />
-    <EmbeddedResource Include="Assets\play-plate.png" LogicalName="play-plate.png" />
     <EmbeddedResource Include="..\pack\release.json" LogicalName="release.json" />
-    <EmbeddedResource Include="..\docs\release-1.4.4.md" LogicalName="release-notes.md" />
+    <EmbeddedResource Include="..\docs\release-1.4.5.md" LogicalName="release-notes.md" />
     <EmbeddedResource Include="Assets\duo.ico" LogicalName="duo.ico" />
     <EmbeddedResource Include="$(SeedDirectory)\manifest.json" LogicalName="manifest.json"
                       Condition="Exists('$(SeedDirectory)\manifest.json')" />

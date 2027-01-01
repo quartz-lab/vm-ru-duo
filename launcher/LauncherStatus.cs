@@ -13,6 +13,15 @@ internal sealed record DownloadStatus(int Completed, int Count, long Received, l
 
     internal double? Fraction => Total > 0 ? Math.Clamp((double)Received / Total.Value, 0, 1) : null;
 
+    internal string CompactDetails
+    {
+        get
+        {
+            var percent = Fraction is double fraction ? $"{(int)(fraction * 100)}% · " : "";
+            return $"{Completed}/{Count} · {percent}{Mb(BytesPerSecond)} МБ/с";
+        }
+    }
+
     internal string Details
     {
         get
