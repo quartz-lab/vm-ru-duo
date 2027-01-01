@@ -1,88 +1,78 @@
 namespace Duo;
 
-internal sealed record TestOptions(string Profile, string? Release, bool InstallOnly, bool Offline, bool Upgrade);
+internal sealed record TestOptions(string Profile, string? Release, bool InstallOnly, bool Offline, bool Upgrade,
+    bool ColdCache);
 
 internal static class Play
 {
     internal static async Task RunAsync(Action<string, int?> status, TestOptions? test, CancellationToken cancel)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        deadline.CancelAfter(TimeSpan.FromMinutes(15));
+        try { await RunCoreAsync(status, test, deadline.Token); }
+        catch (OperationCanceledException ex) when (!cancel.IsCancellationRequested)
+        { throw new IOException("Истекло время подготовки Valheim. Повторите запуск.", ex); }
+    }
+
+    private static async Task RunCoreAsync(Action<string, int?> status, TestOptions? test, CancellationToken cancel)
+    {
         Directory.CreateDirectory(Diagnostics.Root);
         using var instance = await LockAsync(cancel);
         status("Проверяем Valheim и Gale…", null);
         GameEnvironment.EnsureClosed();
-        var cache = Path.Combine(Diagnostics.Root, "packages");
+        var cache = test is { ColdCache: true } ?
+            Path.Combine(Diagnostics.Root, "test-cache", test.Profile) : Path.Combine(Diagnostics.Root, "packages");
         // Check the Steam installation first so a PC without Valheim need not download Gale.
         if (!File.Exists(GameEnvironment.Database))
             GameEnvironment.FindGame(new GaleEnvironment(GameEnvironment.GaleRoot, null, null));
         var gale = await GameEnvironment.EnsureGaleAsync(new ReleaseFeed(cache), status, cancel);
         using var db = new GaleDatabase(GameEnvironment.Database);
         var location = db.Environment(GameEnvironment.GaleRoot);
-        var feed = new ReleaseFeed(cache, location.Data);
+        var feed = new ReleaseFeed(cache, test?.ColdCache == true ? null : location.Data);
         var steam = GameEnvironment.FindGame(location);
         var paths = ChooseProfile(db, location.Data, test);
+        Diagnostics.Write($"Steam Valheim {steam.Build} · профиль Gale «{paths.Name}».");
         var installer = new ProfileInstaller(db, paths, feed);
         installer.Recover();
         var state = installer.State();
 
         status("Проверяем версию сборки…", null);
-        var release = await feed.GetAsync(state?.Manifest, test?.Release, test?.Offline == true, cancel);
+        var release = await feed.GetAsync(state?.Manifest, test?.Release, test?.Offline == true, cancel,
+            includeLauncher: test?.Upgrade == true);
         if (test is { Release: null } && release.Payload is null)
             throw new IOException("Для теста требуется публичный релиз GitHub.");
-        if (test is null || test.Upgrade)
+        if (test?.Upgrade == true)
         {
-            try
-            {
-                if (await LauncherUpdate.TryAsync(release, feed, status, cancel, test?.Profile)) return;
-                if (test?.Upgrade == true) throw new InvalidOperationException("В GitHub нет более новой версии лаунчера.");
-            }
-            catch (Exception ex) when (test is null && !cancel.IsCancellationRequested &&
-                (ex is IOException or HttpRequestException or UnauthorizedAccessException or
-                System.ComponentModel.Win32Exception or OperationCanceledException))
-            {
-                Diagnostics.Write(ex.ToString());
-            }
+            if (await LauncherUpdate.TryAsync(release, feed, status, cancel, test.Profile)) return;
+            throw new InvalidOperationException("В GitHub нет более новой версии лаунчера.");
         }
         Storage.Validate(release.Manifest);
         CheckBuild(release.Manifest, steam);
         status(release.Notice ?? "Проверяем установленные файлы…", null);
         var saves = test is null ? null : Path.Combine(Diagnostics.Root, "test-saves", paths.Name);
         if (saves is not null) Directory.CreateDirectory(saves);
-        string? warning = release.Notice;
-        var changed = false;
-        try
-        {
-            changed = await installer.InstallAsync(release, state, saves, status, cancel);
-            Diagnostics.Write(changed ? $"Установлена сборка {release.Manifest.Version} в {paths.Name}" :
-                $"Профиль {paths.Name} проверен. Сборка {release.Manifest.Version}");
-        }
-        catch (PackageDownloadException ex) when (!cancel.IsCancellationRequested && test is null && ex.NetworkFailure
-            && state is not null && state.Manifest.SteamBuild == steam.Build && installer.IsIntact(state.Manifest, cancel))
-        {
-            Diagnostics.Write(ex.ToString());
-            warning = ex.Message + " Запускаем установленную сборку.";
-        }
+        var changed = await installer.InstallAsync(release, state, saves, status, cancel);
+        if (!installer.IsIntact(release.Manifest, cancel))
+            throw new InvalidDataException("Состав профиля изменился. Повторите проверку.");
+        Diagnostics.Write(changed ? $"Установлена сборка {release.Manifest.Version} в {paths.Name}" :
+            $"Профиль {paths.Name} проверен. Сборка {release.Manifest.Version}");
         if (test?.InstallOnly == true)
         {
             status("Тестовый профиль готов.", 100);
             return;
         }
-        status(warning is null ? "Запускаем Valheim через Gale…" :
-            warning + " Запускаем Valheim…", 100);
-        if (warning is not null) await Task.Delay(1200, cancel);
+        status("Запускаем Valheim через Gale…", 100);
         try
         {
-            await GameEnvironment.LaunchAsync(gale, paths.Name, paths.Live, steam.Path, cancel);
+            await GameEnvironment.LaunchAsync(gale, paths.Name, paths.Live, steam.Path, status, cancel);
         }
         catch (Exception ex) when (changed && state is not null && !GameEnvironment.Running("valheim") &&
             !GameEnvironment.Running("gale") &&
             (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception))
         {
-            Diagnostics.Write(ex.ToString());
+            Diagnostics.Error(ex.Message);
             installer.RollBackLaunch();
-            if (state.Manifest.SteamBuild != steam.Build || !installer.IsIntact(state.Manifest, cancel))
-                throw new IOException("Обновление отменено. Для запуска нужно восстановить сборку.", ex);
-            status("Обновление отменено. Запускаем прежнюю сборку…", 100);
-            await GameEnvironment.LaunchAsync(gale, paths.Name, paths.Live, steam.Path, cancel);
+            throw new IOException("Не удалось запустить Valheim. Восстановлена предыдущая копия профиля.", ex);
         }
         Diagnostics.Write($"Valheim запущен через профиль {paths.Name}");
     }

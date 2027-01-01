@@ -3,17 +3,16 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Duo;
 
 internal sealed record ReleaseAsset(string Name, Uri Url, string Sha256, long? SizeBytes);
 internal sealed record ReleaseInfo(Manifest Manifest, ReleaseAsset? Payload, ReleaseAsset? Launcher,
-    Version? LauncherVersion, string? LocalPayload, string? Notice);
+    Version? LauncherVersion, string? LocalPayload, string? Notice, bool Offline = false);
+internal sealed record LauncherRelease(string Tag, string Notes, ReleaseAsset? Asset, Version Version);
 internal sealed class PackageDownloadException(string name, Exception cause) :
-    IOException($"Пакет «{name}»: {cause.Message}", cause)
-{
-    internal bool NetworkFailure => InnerException is HttpRequestException or HttpIOException or TimeoutException;
-}
+    IOException($"Пакет «{name}»: {cause.Message}", cause);
 
 internal sealed class ReleaseFeed
 {
@@ -38,7 +37,7 @@ internal sealed class ReleaseFeed
     }
 
     internal async Task<ReleaseInfo> GetAsync(Manifest? installed, string? testRelease, bool offline,
-        CancellationToken cancel)
+        CancellationToken cancel, bool includeLauncher = false)
     {
         if (testRelease is not null && !offline)
         {
@@ -52,6 +51,7 @@ internal sealed class ReleaseFeed
         {
             try
             {
+                Diagnostics.Write("Проверяем сборку на GitHub Releases.");
                 using var document = await GetLatestAsync(cancel);
                 var release = document.RootElement;
                 var tag = release.GetProperty("tag_name").GetString()!;
@@ -64,10 +64,15 @@ internal sealed class ReleaseFeed
                 var payload = Asset(release, tag, "pack.zip");
                 if (payload.Sha256 != manifest.PayloadSha256)
                     throw new InvalidDataException("GitHub вернул несовместимый архив сборки.");
-                var launcher = Asset(release, tag, "VM-RU-Duo.exe");
-                var versionAsset = Asset(release, tag, "launcher-version.txt");
-                var versionPath = await CachedAsync(versionAsset, cancel);
-                var version = Version.Parse(File.ReadAllText(versionPath).Trim());
+                ReleaseAsset? launcher = null;
+                Version? version = null;
+                if (includeLauncher)
+                {
+                    launcher = Asset(release, tag, "VM-RU-Duo.exe");
+                    var versionPath = await CachedAsync(Asset(release, tag, "launcher-version.txt"), cancel);
+                    version = Version.Parse(File.ReadAllText(versionPath).Trim());
+                }
+                Diagnostics.Write($"GitHub подтвердил состав сборки {manifest.Version}.");
                 if (installed is not null && Version.Parse(installed.Version) > Version.Parse(manifest.Version))
                     return new(installed, null, null, null, null, "Установленная сборка новее опубликованной.");
                 return new(manifest, payload, launcher, version, null, null);
@@ -76,17 +81,32 @@ internal sealed class ReleaseFeed
                 (ex is HttpRequestException or OperationCanceledException or IOException or
                 JsonException or InvalidOperationException or FormatException or KeyNotFoundException))
             {
-                Diagnostics.Write(ex.ToString());
+                Diagnostics.Warn($"Не удалось проверить сборку GitHub: {ex.Message}");
             }
         }
 
         if (installed is not null)
-            return new(installed, null, null, null, null, "GitHub недоступен. Проверяем установленную сборку.");
+            return new(installed, null, null, null, null, "Проверяем установленную сборку без GitHub.", offline);
         using var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("manifest.json")
             ?? throw new IOException("Сборка ещё не опубликована в GitHub, либо GitHub недоступен.");
         var seed = Storage.Read<Manifest>(embedded);
         Storage.Validate(seed);
-        return new(seed, null, null, null, null, "GitHub недоступен. Используем сборку из лаунчера.");
+        return new(seed, null, null, null, null, "GitHub недоступен. Используем сборку из лаунчера.", offline);
+    }
+
+    internal async Task<LauncherRelease> CheckLauncherAsync(CancellationToken cancel)
+    {
+        Diagnostics.Write("Проверяем стабильный релиз лаунчера на GitHub.");
+        using var document = await GetLatestAsync(cancel);
+        var release = document.RootElement;
+        var tag = release.GetProperty("tag_name").GetString()!;
+        var versionAsset = Asset(release, tag, "launcher-version.txt");
+        var file = await CachedAsync(versionAsset, cancel);
+        var version = Version.Parse(File.ReadAllText(file).Trim());
+        var asset = version > LauncherUpdate.Current ? Asset(release, tag, "VM-RU-Duo.exe") : null;
+        var notes = release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
+        Diagnostics.Write($"GitHub: сборка {tag}, лаунчер {version}; установлен {LauncherUpdate.Current}.");
+        return new(tag, notes, asset, version);
     }
 
     private static async Task<JsonDocument> GetLatestAsync(CancellationToken cancel)
@@ -100,12 +120,21 @@ internal sealed class ReleaseFeed
             {
                 using var response = await Http.GetAsync(url, deadline.Token);
                 EnsureResponse(response);
-                return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(deadline.Token));
+                var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(deadline.Token));
+                var release = document.RootElement;
+                var tag = release.TryGetProperty("tag_name", out var value) ? value.GetString() : null;
+                if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean() ||
+                    tag is null || !Regex.IsMatch(tag, @"\Av\d+\.\d+\.\d+\z"))
+                {
+                    document.Dispose();
+                    throw new InvalidDataException("GitHub вернул неподдерживаемый тег стабильного релиза.");
+                }
+                return document;
             }
             catch (Exception ex) when (!cancel.IsCancellationRequested &&
                 (ex is OperationCanceledException || IsTransient(ex)))
             {
-                Diagnostics.Write($"GitHub releases/latest · попытка {attempt}/{Attempts} · {ex.Message}");
+                Diagnostics.Warn($"GitHub releases/latest · попытка {attempt}/{Attempts} · {ex.Message}");
                 if (attempt == Attempts) throw;
                 await RetryAsync(attempt, ex, cancel);
             }
@@ -161,40 +190,66 @@ internal sealed class ReleaseFeed
     }
 
     internal async Task<string> CachedAsync(ReleaseAsset asset, CancellationToken cancel,
-        Action<long, long?, int>? progress = null, bool useGale = false)
+        Action<long, long?, int>? progress = null, bool useGale = false, bool offline = false)
     {
         try
         {
-            return await DownloadAsync(asset, progress, useGale, cancel);
+            return await DownloadAsync(asset, progress, useGale, offline, cancel);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException
             or TimeoutException or UnauthorizedAccessException)
         {
-            Diagnostics.Write($"{asset.Name} · {asset.Url} · окончательная ошибка · {ex.Message}");
+            Diagnostics.Error($"{asset.Name} · {asset.Url.Host} · окончательная ошибка · {ex.Message}");
             throw new PackageDownloadException(asset.Name, ex);
         }
     }
 
     private string CachedPath(string hash) => Path.Combine(cache, hash);
 
+    internal string? ExtractedGaleFile(Package package, ManagedFile item, CancellationToken cancel)
+    {
+        if (galeData is null || package.Url is null) return null;
+        var split = package.Id.LastIndexOf('-');
+        var root = Path.Combine(galeData, "cache");
+        var key = package.Id[..split] + "/" + package.Id[(split + 1)..];
+        // Gale's BepInEx installer strips the ZIP's wrapper folder. The standard
+        // installer extracts to the same relative paths it will install in the profile.
+        var relative = package.Id.StartsWith("denikson-BepInExPack_Valheim-", StringComparison.Ordinal)
+            ? item.Entry[(item.Entry.IndexOf('/') + 1)..]
+            : item.Path;
+        try
+        {
+            var source = Storage.Under(root, key + "/" + relative);
+            return File.Exists(source) && Storage.Hash(source, cancel) == item.Sha256 ? source : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnostics.Warn($"Кэш Gale пропущен для {package.Id}: {ex.Message}");
+            return null;
+        }
+    }
+
     private async Task<string> DownloadAsync(ReleaseAsset asset, Action<long, long?, int>? progress,
-        bool useGale, CancellationToken cancel)
+        bool useGale, bool offline, CancellationToken cancel)
     {
         Directory.CreateDirectory(cache);
         var path = CachedPath(asset.Sha256);
         var partial = path + ".partial";
-        if (File.Exists(path) && Storage.Hash(path) == asset.Sha256)
+        if (File.Exists(path) && Storage.Hash(path, cancel) == asset.Sha256)
             return ReportLocal(asset.Name, path, "кэш лаунчера", progress);
         if (useGale && TryGale(asset, path))
             return ReportLocal(asset.Name, path, "кэш Gale", progress);
 
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        deadline.CancelAfter(TimeSpan.FromMinutes(8));
+        if (offline) throw new IOException("Пакета нет в локальном кэше.");
         for (var attempt = 1; ; attempt++)
         {
             cancel.ThrowIfCancellationRequested();
             var offset = File.Exists(partial) ? new FileInfo(partial).Length : 0;
             if (offset > 0 && asset.SizeBytes is long size && offset >= size)
             {
-                if (offset == size && Storage.Hash(partial) == asset.Sha256)
+                if (offset == size && Storage.Hash(partial, cancel) == asset.Sha256)
                 {
                     File.Move(partial, path, overwrite: true);
                     return ReportLocal(asset.Name, path, "проверенный .partial", progress);
@@ -204,12 +259,18 @@ internal sealed class ReleaseFeed
                 offset = 0;
             }
             progress?.Invoke(offset, asset.SizeBytes, 0);
-            Diagnostics.Write($"{asset.Name} · {asset.Url} · начало {attempt}/{Attempts} · " +
+            Diagnostics.Write($"{asset.Name} · {asset.Url.Host} · начало {attempt}/{Attempts} · " +
                 $"размер {asset.SizeBytes?.ToString() ?? "неизвестен"} байт · смещение {offset} байт");
             try
             {
-                await TransferAsync(asset, partial, offset, progress, cancel);
-                if (Storage.Hash(partial) != asset.Sha256)
+                for (var segment = 0; ; segment++)
+                {
+                    if (await TransferAsync(asset, partial, offset, progress, deadline.Token)) break;
+                    if (segment == 127)
+                        throw new InvalidDataException("Сервер разделил архив на слишком много диапазонов.");
+                    offset = new FileInfo(partial).Length;
+                }
+                if (Storage.Hash(partial, deadline.Token) != asset.Sha256)
                     throw new InvalidDataException("Контрольная сумма SHA-256 не совпала.");
                 File.Move(partial, path, overwrite: true);
                 Diagnostics.Write($"{asset.Name} · завершён, SHA-256 подтверждена · {new FileInfo(path).Length} байт");
@@ -224,13 +285,17 @@ internal sealed class ReleaseFeed
                 }
                 cancel.ThrowIfCancellationRequested();
                 if (attempt == Attempts) throw;
-                Diagnostics.Write($"{asset.Name} · попытка {attempt}/{Attempts} · {ex.Message} · повтор");
-                await RetryAsync(attempt, ex, cancel);
+                Diagnostics.Warn($"{asset.Name} · попытка {attempt}/{Attempts} · {ex.Message} · повтор");
+                try { await RetryAsync(attempt, ex, deadline.Token); }
+                catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+                { throw new TimeoutException("Истекло общее время загрузки пакета.", ex); }
             }
+            catch (OperationCanceledException ex) when (!cancel.IsCancellationRequested)
+            { throw new TimeoutException("Истекло общее время загрузки пакета.", ex); }
         }
     }
 
-    private static async Task TransferAsync(ReleaseAsset asset, string partial, long offset,
+    private static async Task<bool> TransferAsync(ReleaseAsset asset, string partial, long offset,
         Action<long, long?, int>? progress, CancellationToken cancel)
     {
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -247,13 +312,16 @@ internal sealed class ReleaseFeed
             var headers = response.Content.Headers;
             var length = headers.ContentLength;
             long? total;
+            long? end;
             if (response.StatusCode == HttpStatusCode.PartialContent)
             {
                 var range = headers.ContentRange;
                 if (offset == 0 || range?.Unit != "bytes" || range.From != offset || range.Length is not long full ||
-                    full <= offset || range.To != full - 1 || (length.HasValue && length != full - offset))
+                    full <= offset || range.To is not long last || last < offset || last >= full ||
+                    (length.HasValue && length != last - offset + 1))
                     throw new InvalidDataException("Сервер вернул неверный диапазон HTTP Range.");
                 total = full;
+                end = last + 1;
             }
             else
             {
@@ -261,6 +329,7 @@ internal sealed class ReleaseFeed
                     throw new InvalidDataException($"Неожиданный ответ HTTP {(int)response.StatusCode}.");
                 offset = 0;
                 total = length;
+                end = length ?? asset.SizeBytes;
             }
             if (headers.ContentEncoding.Any(encoding => encoding != "identity") ||
                 asset.SizeBytes is long expected && total.HasValue && total != expected)
@@ -288,14 +357,18 @@ internal sealed class ReleaseFeed
                 idle.CancelAfter(Timeout.InfiniteTimeSpan);
                 if (count == 0) break;
                 bytes += count;
-                if (bytes > total) throw new InvalidDataException("Получено больше байт, чем указано в размере архива.");
-                await file.WriteAsync(buffer.AsMemory(0, count), cancel);
+                if (bytes > end || bytes > (total ?? 1_000_000_000))
+                    throw new InvalidDataException("Получено больше байт, чем ожидалось.");
+                idle.CancelAfter(IdleTimeout);
+                await file.WriteAsync(buffer.AsMemory(0, count), idle.Token);
                 progress?.Invoke(bytes, total, count);
             }
-            if (bytes < total) throw new HttpIOException(HttpRequestError.ResponseEnded, "Архив получен не полностью.");
-            progress?.Invoke(bytes, bytes, 0);
+            if (bytes < end) throw new HttpIOException(HttpRequestError.ResponseEnded, "Диапазон получен не полностью.");
+            await file.FlushAsync(idle.Token);
+            progress?.Invoke(bytes, total ?? bytes, 0);
             Diagnostics.Write($"{asset.Name} · получено {bytes - offset} байт за {time.Elapsed.TotalSeconds:F2} с" +
                 $" · {(bytes - offset) / Math.Max(0.001, time.Elapsed.TotalSeconds) / 1_000_000:F2} МБ/с");
+            return total is null || bytes == total;
         }
         catch (OperationCanceledException ex) when (!cancel.IsCancellationRequested)
         {
@@ -369,27 +442,5 @@ internal sealed class ReleaseFeed
         Diagnostics.Write($"{name} · {source} · завершён, SHA-256 подтверждена · {bytes} байт");
         progress?.Invoke(bytes, bytes, 0);
         return path;
-    }
-}
-
-internal static class Diagnostics
-{
-    private static readonly object LogLock = new();
-    internal static string Root => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VM-RU Duo");
-
-    internal static void Write(string message)
-    {
-        lock (LogLock)
-        try
-        {
-            Directory.CreateDirectory(Root);
-            var path = Path.Combine(Root, "launcher.log");
-            if (File.Exists(path) && new FileInfo(path).Length > 1_000_000)
-                File.Move(path, path + ".old", overwrite: true);
-            File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
     }
 }

@@ -42,16 +42,17 @@ internal static partial class GameEnvironment
             var installer = Path.Combine(Diagnostics.Root, "Gale-1.24.0.msi");
             File.Copy(file, installer, overwrite: true);
             status("Устанавливаем Gale…", null);
-            using var install = Start(Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-                "/i", installer, "/passive", "/norestart", "ALLUSERS=2", "MSIINSTALLPERUSER=1", "LAUNCHAPP=0");
-            await install.WaitForExitAsync(cancel);
+            var exitCode = await RunProcessAsync(Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
+                TimeSpan.FromMinutes(3), cancel, "/i", installer, "/passive", "/norestart",
+                "ALLUSERS=2", "MSIINSTALLPERUSER=1", "LAUNCHAPP=0");
             gale = FindGale();
-            if (install.ExitCode is not (0 or 3010) || gale is null)
-                throw new IOException("Не удалось установить Gale 1.24.0. Проверьте, завершился ли установщик.");
+            if (exitCode is not (0 or 3010) || gale is null)
+                throw new IOException($"Не удалось установить Gale 1.24.0. Код установщика: {exitCode}.");
         }
         var version = FileVersionInfo.GetVersionInfo(gale).ProductVersion;
         if (version != GaleVersion)
             throw new IOException($"Обнаружен Gale {version}. Для этой сборки нужен Gale {GaleVersion}.");
+        Diagnostics.Write($"Обнаружен Gale {version}: {gale}");
 
         if (!File.Exists(Database))
         {
@@ -123,34 +124,57 @@ internal static partial class GameEnvironment
     }
 
     internal static async Task LaunchAsync(string gale, string profile, string profilePath, string gamePath,
-        CancellationToken cancel)
+        Action<string, int?> status, CancellationToken cancel)
     {
         EnsureClosed();
         var log = Path.Combine(profilePath, "BepInEx", "LogOutput.log");
         var started = DateTime.UtcNow;
         await GaleAsync(gale, cancel, "--game", "valheim", "--profile", profile, "--launch", "--no-gui");
-        var until = DateTime.UtcNow.AddSeconds(100);
-        while (DateTime.UtcNow < until)
+        var elapsed = Stopwatch.StartNew();
+        var wasRunning = false;
+        using var output = new GameLog(log, started);
+        while (elapsed.Elapsed < TimeSpan.FromMinutes(3))
         {
             cancel.ThrowIfCancellationRequested();
-            if (IsExpectedGame(gamePath) && Booted(log, started))
-                return;
+            var running = IsExpectedGame(gamePath);
+            if (output.Read() && running) return;
+            if (wasRunning && !running)
+                throw new IOException("Valheim завершился до загрузки модов. Подробности в журнале.");
+            if (!wasRunning && running)
+                status("Valheim запущен · ждём загрузки модов BepInEx…", 100);
+            if (!wasRunning && elapsed.Elapsed > TimeSpan.FromSeconds(45))
+                throw new IOException("Steam не запустил Valheim за 45 секунд. Подробности в журнале.");
+            wasRunning |= running;
             await Task.Delay(350, cancel);
         }
-        throw new IOException("Gale не подтвердил запуск Valheim с модами. Проверьте журнал Gale.");
+        throw new IOException("Valheim не подтвердил загрузку модов за 3 минуты. Подробности в журнале.");
     }
 
-    private static bool Booted(string log, DateTime started)
+    private sealed class GameLog(string path, DateTime started) : IDisposable
     {
-        if (!File.Exists(log) || File.GetLastWriteTimeUtc(log) < started) return false;
-        try
+        private StreamReader? reader;
+        private bool loaded;
+
+        internal bool Read()
         {
-            using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (stream.Length > 256_000) stream.Seek(-256_000, SeekOrigin.End);
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd().Contains("Chainloader startup complete", StringComparison.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < started) return false;
+                reader ??= new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete));
+                for (var index = 0; index < 250 && reader.ReadLine() is string line; index++)
+                {
+                    if (line.Contains("Chainloader startup complete", StringComparison.OrdinalIgnoreCase)) loaded = true;
+                    if (line.StartsWith("[Error")) Diagnostics.Error("BepInEx · " + line);
+                    else if (line.StartsWith("[Warning")) Diagnostics.Warn("BepInEx · " + line);
+                    else if (line.Contains(":   BepInEx]")) Diagnostics.Write("BepInEx · " + line);
+                }
+            }
+            catch (IOException) { }
+            return loaded;
         }
-        catch (IOException) { return false; }
+
+        public void Dispose() => reader?.Dispose();
     }
 
     private static bool IsExpectedGame(string directory)
@@ -174,17 +198,76 @@ internal static partial class GameEnvironment
 
     private static async Task GaleAsync(string gale, CancellationToken cancel, params string[] arguments)
     {
-        using var process = Start(gale, arguments);
-        await process.WaitForExitAsync(cancel).WaitAsync(TimeSpan.FromSeconds(60), cancel);
-        if (process.ExitCode != 0)
-            throw new IOException($"Gale завершился с кодом {process.ExitCode}. Журнал: {GaleLog}");
+        var start = DateTime.UtcNow;
+        try
+        {
+            var result = await RunProcessAsync(gale, TimeSpan.FromSeconds(30), cancel, arguments);
+            if (result != 0) throw new IOException($"Gale завершился с кодом {result}. Журнал: {GaleLog}");
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(GaleLog) && File.GetLastWriteTimeUtc(GaleLog) >= start)
+                    foreach (var line in File.ReadLines(GaleLog).TakeLast(60))
+                    {
+                        if (line.Contains("command=") || line.Contains("args:")) continue;
+                        if (line.Contains(" ERROR ")) Diagnostics.Error("Gale · " + line);
+                        else if (line.Contains(" WARN ")) Diagnostics.Warn("Gale · " + line);
+                        else if (line.Contains("gale::profile::launch")) Diagnostics.Write("Gale · " + line);
+                    }
+            }
+            catch (IOException ex) { Diagnostics.Warn("Журнал Gale: " + ex.Message); }
+        }
     }
 
-    internal static Process Start(string path, params string[] args)
+    private static async Task<int> RunProcessAsync(string path, TimeSpan limit, CancellationToken cancel,
+        params string[] args)
+    {
+        var info = StartInfo(path, args);
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        var name = Path.GetFileName(path);
+        Diagnostics.Write($"> {name} {string.Join(" ", args.Select(arg => arg.Contains(' ') ? $"\"{arg}\"" : arg))}");
+        // Gale uses its own log. Its child Steam may inherit pipe handles after Gale exits.
+        using var process = new Process { StartInfo = info };
+        process.OutputDataReceived += (_, e) => { if (e.Data is string line) Diagnostics.Write($"{name} · {line}"); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is string line) Diagnostics.Warn($"{name} · {line}"); };
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        var elapsed = Stopwatch.StartNew();
+        try
+        {
+            while (!process.HasExited)
+            {
+                if (elapsed.Elapsed > limit) throw new TimeoutException($"{name}: истекло время выполнения.");
+                await Task.Delay(120, cancel);
+            }
+            Diagnostics.Write($"{name} · код выхода {process.ExitCode}.");
+            return process.ExitCode;
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+            if (!process.HasExited)
+            {
+                try { process.Kill(); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception kill) { Diagnostics.Warn(kill.Message); }
+            }
+            if (ex is TimeoutException) throw new IOException(ex.Message, ex);
+            throw;
+        }
+    }
+
+    internal static Process Start(string path, params string[] args) =>
+        Process.Start(StartInfo(path, args)) ?? throw new IOException($"Не удалось запустить {Path.GetFileName(path)}.");
+
+    private static ProcessStartInfo StartInfo(string path, string[] args)
     {
         var info = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var arg in args) info.ArgumentList.Add(arg);
-        return Process.Start(info) ?? throw new IOException($"Не удалось запустить {Path.GetFileName(path)}.");
+        return info;
     }
 
     [GeneratedRegex("\"path\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase)]

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.Json;
 
 namespace Duo;
 
@@ -40,7 +41,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             File.Delete(paths.Journal);
             return;
         }
-        Diagnostics.Write($"Откат {paths.Name}");
+        Diagnostics.Warn($"Восстанавливаем профиль «{paths.Name}» после прерванной установки.");
         db.Transaction(() =>
         {
             var actual = db.Profile(paths.Name);
@@ -84,22 +85,42 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             previous is null && (record is not null || Directory.Exists(paths.Live)))
             throw new IOException("Имя профиля уже используется в Gale.");
         var remove = RemovedFiles(previous?.Manifest, desired);
+        status($"Проверяем файлы · {desired.Packages.Count} модов", null);
         var change = Changes(paths.Live, desired, cancel);
-        VerifyExtraBinaries(paths.Live, desired, remove);
+        var extras = ExtraBinaries(paths.Live, desired, remove).ToList();
         var metadataCurrent = record is not null && GaleDatabase.Matches(record.Mods, expected);
-        if (change.Count == 0 && remove.Count == 0 && metadataCurrent && SameManifest(previous?.Manifest, desired))
+        LogPlan(desired, record, change);
+        if (change.Count == 0 && remove.Count == 0 && extras.Count == 0 && metadataCurrent &&
+            SameManifest(previous?.Manifest, desired))
             return false;
 
-        var sources = await FetchAsync(change, release, status, cancel);
-        status("Подготавливаем профиль Gale…", null);
+        var fromGale = new Dictionary<string, string>(Storage.Paths);
+        var packages = desired.Packages.ToDictionary(package => package.Id);
+        foreach (var item in change.Where(item => item.Package != "payload"))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (feed.ExtractedGaleFile(packages[item.Package], item, cancel) is string source)
+                fromGale.Add(item.Path, source);
+        }
+        var sources = await FetchAsync(change.Where(item => !fromGale.ContainsKey(item.Path)).ToList(),
+            release, status, cancel);
+        status("Подготавливаем профиль Gale…", 87);
         GameEnvironment.EnsureClosed();
         Storage.CheckLink(paths.Work);
         Directory.CreateDirectory(paths.Work);
         Storage.RemoveFolder(paths.Stage);
         try
         {
-            if (Directory.Exists(paths.Live)) Storage.CopyFolder(paths.Live, paths.Stage);
+            if (Directory.Exists(paths.Live)) await Storage.CopyFolderAsync(paths.Live, paths.Stage, cancel);
             else Directory.CreateDirectory(paths.Stage);
+            foreach (var extra in extras)
+            {
+                var name = extra + "." + Guid.NewGuid().ToString("N");
+                var saved = Storage.Under(paths.Stage, ".vmru-disabled/" + name);
+                Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+                File.Move(Storage.Under(paths.Stage, extra), saved);
+                Diagnostics.Warn($"Дополнительный мод отключён и сохранён в .vmru-disabled: {extra}");
+            }
             foreach (var old in remove)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -108,17 +129,24 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                 if (old.Policy == "settings" && File.Exists(target))
                     ConfigFile.RemoveOwned(target, old.Settings!);
             }
-            foreach (var group in change.GroupBy(item => item.Package))
+            var groups = change.GroupBy(item => item.Package).ToList();
+            for (var index = 0; index < groups.Count; index++)
             {
-                using var zip = ZipFile.OpenRead(sources[group.Key]);
+                var group = groups[index];
+                var cached = group.Count(item => fromGale.ContainsKey(item.Path));
+                var label = group.Key == "payload" ? "моды VM-RU и общие настройки" : group.Key;
+                status($"Установка · {index + 1}/{groups.Count} пакетов", 88 + 9 * index / groups.Count);
+                Diagnostics.Write($"Устанавливаем {label}: {group.Count()} файлов, из кэша Gale {cached}.");
+                using var zip = sources.TryGetValue(group.Key, out var archive) ? ZipFile.OpenRead(archive) : null;
                 foreach (var item in group)
                 {
                     cancel.ThrowIfCancellationRequested();
                     var target = Storage.Under(paths.Stage, item.Path);
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    var entry = zip.GetEntry(item.Entry) ??
-                        throw new InvalidDataException($"Файл отсутствует в пакете. {item.Entry}");
-                    using var data = entry.Open();
+                    using var data = fromGale.TryGetValue(item.Path, out var source)
+                        ? File.OpenRead(source)
+                        : (zip?.GetEntry(item.Entry) ??
+                           throw new InvalidDataException($"Файл отсутствует в пакете. {item.Entry}")).Open();
                     if (item.Policy == "settings" && File.Exists(target))
                     {
                         using var reader = new StreamReader(data);
@@ -134,7 +162,8 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             status("Проверяем файлы и версии…", null);
             if (Changes(paths.Stage, desired, cancel).Count != 0)
                 throw new InvalidDataException("Проверка подготовленного профиля не прошла.");
-            VerifyExtraBinaries(paths.Stage, desired, []);
+            if (ExtraBinaries(paths.Stage, desired, []).Any())
+                throw new InvalidDataException("В подготовленном профиле обнаружена посторонняя DLL.");
             Storage.Write(Storage.Under(paths.Stage, ProfilePaths.StateFile), new ProfileState(paths.Name, desired));
             cancel.ThrowIfCancellationRequested();
             Directory.CreateDirectory(Path.GetDirectoryName(paths.Live)!);
@@ -144,6 +173,37 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
         finally { Storage.RemoveFolder(paths.Stage); }
     }
 
+    private static void LogPlan(Manifest desired, GaleProfile? record, List<ManagedFile> changes)
+    {
+        using var installed = JsonDocument.Parse(record?.Mods ?? "[]");
+        var staleFiles = changes.Select(item => item.Package).ToHashSet();
+        var updates = 0;
+        foreach (var package in desired.Packages)
+        {
+            var identity = package.Gale.TryGetProperty("packageUuid", out _) ? "packageUuid" : "uuid";
+            var id = package.Gale.GetProperty(identity).GetString();
+            var matches = installed.RootElement.EnumerateArray().Where(item =>
+                item.TryGetProperty(identity, out var key) && key.GetString() == id).ToList();
+            var actual = matches.Count == 1 ? matches[0] : default;
+            var version = package.Gale.TryGetProperty("versionUuid", out _) ? "versionUuid" : "version";
+            var correct = actual.ValueKind == JsonValueKind.Object &&
+                actual.TryGetProperty(version, out var value) && value.GetString() == package.Gale.GetProperty(version).GetString() &&
+                actual.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.True;
+            var iconPath = package.Url is null && package.Gale.TryGetProperty("icon", out var icon)
+                ? icon.GetString() : null;
+            var localDirectory = iconPath?[..(iconPath.LastIndexOf('/') + 1)];
+            var filesChanged = staleFiles.Contains(package.Id) || !string.IsNullOrEmpty(localDirectory) &&
+                changes.Any(file => file.Path.StartsWith(localDirectory, StringComparison.OrdinalIgnoreCase));
+            var needed = !correct || filesChanged;
+            if (needed) updates++;
+            var current = actual.ValueKind == JsonValueKind.Object &&
+                (actual.TryGetProperty("fullName", out var name) || actual.TryGetProperty("version", out name))
+                    ? name.GetString() : "отсутствует";
+            Diagnostics.Write($"{package.Label} · {current} · {(needed ? "требуется установка или восстановление" : "проверен")}");
+        }
+        Diagnostics.Write($"План: {updates} из {desired.Packages.Count} модов, {changes.Count} файлов к установке.");
+    }
+
     internal bool IsIntact(Manifest manifest, CancellationToken cancel)
     {
         var record = db.Profile(paths.Name);
@@ -151,8 +211,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             !GaleDatabase.Matches(record.Mods, GaleDatabase.Mods(manifest, paths.Live)) ||
             Changes(paths.Live, manifest, cancel).Count != 0)
             return false;
-        VerifyExtraBinaries(paths.Live, manifest, []);
-        return true;
+        return !ExtraBinaries(paths.Live, manifest, []).Any();
     }
 
     private void Commit(GaleProfile? record, string expected, string? testSave)
@@ -214,7 +273,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                     ? (long?)null : archives.Values.Sum(archive => archive.Total!.Value);
                 var amount = (received / 1_000_000d).ToString("0.#", russian);
                 if (total.HasValue) amount += " из " + (total.Value / 1_000_000d).ToString("0.#", russian);
-                status($"{amount} МБ · {finished}/{ids.Count} пакетов · {(rate / 1_000_000).ToString("0.0", russian)} МБ/с",
+                status($"Загрузка · {finished}/{ids.Count} пакетов · {amount} МБ · {(rate / 1_000_000).ToString("0.0", russian)} МБ/с",
                     total > 0 ? (int)Math.Clamp(received * 85.0 / total.Value, 0, 85) : null);
             }
         }
@@ -247,7 +306,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
                     {
                         var package = packages[id];
                         var asset = new ReleaseAsset(id, new Uri(package.Url!), package.Sha256!, package.SizeBytes);
-                        path = await feed.CachedAsync(asset, token, Update, useGale: true);
+                        path = await feed.CachedAsync(asset, token, Update, useGale: true, offline: release.Offline);
                     }
                     lock (gate)
                     {
@@ -299,13 +358,13 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             {
                 "once" => false,
                 "settings" => !ConfigFile.Matches(file, item.Settings!),
-                _ => Storage.Hash(file) != item.Sha256
+                _ => Storage.Hash(file, cancel) != item.Sha256
             })) differences.Add(item);
         }
         return differences;
     }
 
-    private static void VerifyExtraBinaries(string root, Manifest manifest, List<ManagedFile> removed)
+    private static IEnumerable<string> ExtraBinaries(string root, Manifest manifest, List<ManagedFile> removed)
     {
         var managed = manifest.Files.Concat(removed).Select(item => item.Path).ToHashSet(Storage.Paths);
         foreach (var relative in new[] { "BepInEx/core", "BepInEx/plugins", "BepInEx/patchers" })
@@ -316,7 +375,7 @@ internal sealed class ProfileInstaller(GaleDatabase db, ProfilePaths paths, Rele
             {
                 var name = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && !managed.Contains(name))
-                    throw new IOException($"Обнаружена дополнительная DLL в профиле. {name}");
+                    yield return name;
             }
         }
     }

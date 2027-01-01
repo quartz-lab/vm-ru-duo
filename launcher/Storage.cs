@@ -6,7 +6,12 @@ namespace Duo;
 
 internal sealed record Manifest(int Schema, string Version, string GameVersion, string SteamBuild,
     string PayloadSha256, List<Package> Packages, List<ManagedFile> Files, long? PayloadSizeBytes = null);
-internal sealed record Package(string Id, string? Url, string? Sha256, JsonElement Gale, long? SizeBytes = null);
+internal sealed record Package(string Id, string? Url, string? Sha256, JsonElement Gale, long? SizeBytes = null,
+    string[]? Dependencies = null)
+{
+    internal string Label => Gale.TryGetProperty("fullName", out var remote) ? remote.GetString()! :
+        $"{Gale.GetProperty("name").GetString()} {Gale.GetProperty("version").GetString()}";
+}
 internal sealed record ManagedFile(string Path, string Package, string Entry, string Sha256, string? Policy,
     Dictionary<string, string>? Settings);
 internal sealed record ProfileState(string Profile, Manifest Manifest);
@@ -16,10 +21,23 @@ internal static partial class Storage
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
     internal static string Hash(Stream stream) => Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    internal static string Hash(string path)
+    internal static string Hash(string path, CancellationToken cancel = default)
     {
         using var stream = File.OpenRead(path);
-        return Hash(stream);
+        if (!cancel.CanBeCanceled) return Hash(stream);
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(128 * 1024);
+        try
+        {
+            int count;
+            while ((count = stream.Read(buffer)) != 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                sha.AppendData(buffer.AsSpan(0, count));
+            }
+            return Convert.ToHexStringLower(sha.GetHashAndReset());
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
     }
 
     internal static T Read<T>(Stream stream) => JsonSerializer.Deserialize<T>(stream, Json)
@@ -58,6 +76,27 @@ internal static partial class Storage
                 package.Url is not null && (!PackageUrl().IsMatch(package.Url) ||
                     !Digest().IsMatch(package.Sha256 ?? "")))
                 throw new InvalidDataException("Недопустимый пакет в манифесте.");
+        }
+        var remote = new Dictionary<string, Version>(Paths);
+        foreach (var package in manifest.Packages.Where(package => package.Url is not null))
+        {
+            var split = package.Id.LastIndexOf('-');
+            if (split < 1 || !Version.TryParse(package.Id[(split + 1)..], out var version) ||
+                !remote.TryAdd(package.Id[..split], version))
+                throw new InvalidDataException($"Неоднозначная закреплённая версия: {package.Id}.");
+        }
+        foreach (var package in manifest.Packages)
+        {
+            var dependencies = package.Dependencies ??
+                (package.Gale.TryGetProperty("dependencies", out var local) ?
+                    local.Deserialize<string[]>(Json) : null) ?? [];
+            foreach (var dependency in dependencies)
+            {
+                var split = dependency.LastIndexOf('-');
+                if (split < 1 || !Version.TryParse(dependency[(split + 1)..], out var required) ||
+                    !remote.TryGetValue(dependency[..split], out var selected) || selected < required)
+                    throw new InvalidDataException($"{package.Id}: отсутствует зависимость {dependency}.");
+            }
         }
         var targets = new HashSet<string>(Paths);
         foreach (var item in manifest.Files)
@@ -118,17 +157,23 @@ internal static partial class Storage
         catch (DirectoryNotFoundException) { }
     }
 
-    internal static void CopyFolder(string from, string to)
+    internal static async Task CopyFolderAsync(string from, string to, CancellationToken cancel)
     {
+        cancel.ThrowIfCancellationRequested();
         CheckLink(from);
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from))
         {
+            cancel.ThrowIfCancellationRequested();
             CheckLink(file);
-            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            var destination = Path.Combine(to, Path.GetFileName(file));
+            using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
+            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+                await input.CopyToAsync(output, cancel);
+            File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
         }
         foreach (var subfolder in Directory.EnumerateDirectories(from))
-            CopyFolder(subfolder, Path.Combine(to, Path.GetFileName(subfolder)));
+            await CopyFolderAsync(subfolder, Path.Combine(to, Path.GetFileName(subfolder)), cancel);
     }
 
     internal static void RemoveFolder(string path)

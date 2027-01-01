@@ -128,10 +128,11 @@ def main():
     if len({item["id"] for item in packages}) != len(packages):
         raise ValueError("Повторяющийся пакет в сборке")
     pinned = {item["id"] for item in packages}
+    versions = dict(item.rsplit("-", 1) for item in pinned if item.rsplit("-", 1)[-1].count(".") == 2)
     for package in packages:
-        for dependency in package["gale"].get("dependencies", []):
-            # Gale resolves dependencies by package. The lock selects its concrete version.
-            if dependency.rsplit("-", 1)[0] not in {item.rsplit("-", 1)[0] for item in pinned}:
+        for dependency in package.get("dependencies", package["gale"].get("dependencies", [])):
+            name, required = dependency.rsplit("-", 1)
+            if name not in versions or tuple(map(int, versions[name].split("."))) < tuple(map(int, required.split("."))):
                 raise ValueError(f"Для {package['id']} не закреплена зависимость {dependency}")
     files.sort(key=lambda item: item["path"])
     save(args.out / "manifest.json", dict(schema=1, version=release["version"], gameVersion=release["gameVersion"],

@@ -7,6 +7,7 @@ internal static class Program
     {
         try
         {
+            if (args is ["--apply-update", var update]) return LauncherUpdate.Apply(update);
             if (args is ["--resume-update", var token, "--test", ..])
             {
                 if (!LauncherUpdate.Resume(token)) return 1;
@@ -14,29 +15,32 @@ internal static class Program
             }
             if (args is ["--test", var name, var directory, var operation] &&
                 name.StartsWith("VM-RU Duo QA ", StringComparison.Ordinal) && !name.Contains('/') &&
-                operation is "install" or "launch" or "offline" or "public" or "upgrade")
+                operation is "install" or "launch" or "offline" or "public" or "upgrade" or "cold")
             {
                 Storage.Relative(name);
                 var test = new TestOptions(name, operation is "public" or "upgrade" ? null : Path.GetFullPath(directory),
-                    operation is "install" or "public" or "upgrade",
-                    operation == "offline", operation == "upgrade");
+                    operation is "install" or "public" or "upgrade" or "cold",
+                    operation == "offline", operation == "upgrade", operation == "cold");
                 Play.RunAsync((message, _) => Diagnostics.Write(message), test, CancellationToken.None)
                     .GetAwaiter().GetResult();
                 return 0;
             }
 
             var resume = args is ["--resume-update", _];
-            if (!resume && args.Length != 0) return 2;
-            if (!resume && LauncherUpdate.Redirect()) return 0;
+            var updated = args is ["--updated", _];
+            var previous = args is ["--previous"];
+            if (!resume && !updated && !previous && args.Length != 0) return 2;
+            if (!resume && !updated && !previous && LauncherUpdate.Redirect()) return 0;
             ApplicationConfiguration.Initialize();
-            using var form = new LauncherForm(resume);
+            using var form = new LauncherForm(resume, previous);
             if (resume && !LauncherUpdate.Resume(args[1])) return 1;
+            if (updated) form.Shown += (_, _) => LauncherUpdate.MarkShown(args[1]);
             Application.Run(form);
             return 0;
         }
         catch (Exception ex)
         {
-            Diagnostics.Write(ex.ToString());
+            Diagnostics.Error(ex.ToString());
             if (args.Length == 0) MessageBox.Show(ex.Message, "VM-RU Duo",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;

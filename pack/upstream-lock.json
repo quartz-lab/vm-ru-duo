@@ -12,7 +12,8 @@
         "packageUuid": "c11edf2c-85d9-42ff-811b-139faa4c51b3",
         "versionUuid": "c63275ed-84f3-45d9-aee9-926d098b0025",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "Therzie-Warfare-2.0.2",
@@ -26,7 +27,11 @@
         "packageUuid": "697e0b3b-d251-42f4-8ed6-b3d7e72188db",
         "versionUuid": "4e5ed43e-296b-4cb6-a5c8-972f7ee68c34",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "Therzie-TherzieLibrary-1.0.3"
+      ]
     },
     {
       "id": "ValheimModding-YamlDotNet-16.3.1",
@@ -40,7 +45,8 @@
         "packageUuid": "0f3abef1-1b1a-4628-81f0-48b8139dcdb0",
         "versionUuid": "aefb1dff-5e90-4aff-b40f-ff35375e3c01",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "ValheimModding-Jotunn-2.30.3",
@@ -54,7 +60,10 @@
         "packageUuid": "d71b6fa0-db1a-4e27-9eea-14d01a1b89a9",
         "versionUuid": "78b8b2e5-66f4-42ad-b38b-91e231a5560c",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2333"
+      ]
     },
     {
       "id": "Vapok-AdventureBackpacks-2.4.12",
@@ -68,7 +77,12 @@
         "packageUuid": "f64dbc7c-048f-4d5b-8f03-a65d983b07ec",
         "versionUuid": "14207c72-07ed-4cb1-83af-b36979fd6d1c",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "ValheimModding-Jotunn-2.30.3",
+        "ValheimModding-YamlDotNet-16.3.1"
+      ]
     },
     {
       "id": "Therzie-Monstrum-1.7.2",
@@ -82,7 +96,11 @@
         "packageUuid": "1263c06f-2618-498a-9689-ca95c92528e4",
         "versionUuid": "4ba0cc1f-ea98-4eae-adf0-8cb9d273e5b4",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "Therzie-TherzieLibrary-1.0.3"
+      ]
     },
     {
       "id": "MSchmoecker-MultiUserChest-0.6.2",
@@ -96,7 +114,11 @@
         "packageUuid": "2f3808cf-e028-459d-8cbd-8225c3e5e3e3",
         "versionUuid": "96a1571e-8f76-49b5-9779-f9bdd37c6a32",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350",
+        "ValheimModding-Jotunn-2.30.0"
+      ]
     },
     {
       "id": "Nextek-SpeedyPaths-1.0.9",
@@ -110,7 +132,10 @@
         "packageUuid": "b0edea67-4323-43b1-a360-0275a642e123",
         "versionUuid": "c0cb49f9-8764-4fb9-9021-66fecd59f5dd",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2333"
+      ]
     },
     {
       "id": "Advize-PlantEverything-1.21.4",
@@ -124,7 +149,10 @@
         "packageUuid": "65b2602f-d05a-47d6-8878-e7f94b8f96f3",
         "versionUuid": "0ad458d9-d661-4d9a-aa3c-1aac9c6f3737",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2351"
+      ]
     },
     {
       "id": "Advize-PlantEasily-2.3.1",
@@ -138,7 +166,10 @@
         "packageUuid": "64e213d7-9df1-4662-8ec8-e4f766ff2e58",
         "versionUuid": "1c2a2e67-c156-4622-a41d-8927a8859e68",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2351"
+      ]
     },
     {
       "id": "BentoG-MissingPieces-2.3.2",
@@ -152,7 +183,12 @@
         "packageUuid": "261246bb-5511-4fef-8628-b8217886b34b",
         "versionUuid": "f5098633-9a36-4861-ae5a-aa28d6573824",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350",
+        "ValheimModding-Jotunn-2.30.2",
+        "ValheimModding-JsonDotNET-13.0.4"
+      ]
     },
     {
       "id": "OdinPlus-OdinHorse-1.9.7",
@@ -166,7 +202,8 @@
         "packageUuid": "ed46d2f6-89b9-4b19-a5cb-f4ae4b101dca",
         "versionUuid": "5064333d-fa02-49fc-b918-26d4f593601d",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "ValheimModding-JsonDotNET-13.0.4",
@@ -180,7 +217,8 @@
         "packageUuid": "718a35dd-dfab-44cc-a6cb-622c59e5e10a",
         "versionUuid": "df171e2d-eaf7-4560-b590-6736e953bd46",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "warpalicious-More_World_Locations_AIO-5.4.0",
@@ -194,7 +232,13 @@
         "packageUuid": "be02bde5-429b-4e3a-b18c-bf58371f251e",
         "versionUuid": "defdd121-4045-4be6-8eec-69cd52a93e29",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2351",
+        "ValheimModding-JsonDotNET-13.0.4",
+        "ValheimModding-YamlDotNet-16.3.1",
+        "ValheimModding-Jotunn-2.30.3"
+      ]
     },
     {
       "id": "SpikeHimself-XPortal-1.2.26",
@@ -208,7 +252,11 @@
         "packageUuid": "95756ae0-563d-4b92-a1b5-b454194c642b",
         "versionUuid": "a26df3e4-94c3-49e1-8b22-b9e2f12c920d",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2333",
+        "ValheimModding-Jotunn-2.30.2"
+      ]
     },
     {
       "id": "shudnal-ConditionalConfigSync-1.0.11",
@@ -222,7 +270,10 @@
         "packageUuid": "6fcdcb3e-1692-456c-8994-5aae9342970e",
         "versionUuid": "855b4237-ae4b-46bd-8332-69d97e1e969c",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350"
+      ]
     },
     {
       "id": "shudnal-MyLittleUI-1.2.35",
@@ -236,7 +287,11 @@
         "packageUuid": "c5e7810d-f5bf-4b11-ae19-298e20e0bc00",
         "versionUuid": "7d348c2b-742c-4a6f-bec1-b01874ef4590",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2351",
+        "shudnal-ConditionalConfigSync-1.0.9"
+      ]
     },
     {
       "id": "Neobotics-HUDCompass-1.2.2",
@@ -250,7 +305,10 @@
         "packageUuid": "b5b4b682-ad19-4e6c-ab1e-cf159dbb18c0",
         "versionUuid": "3465ea1c-02cd-4486-b4e6-8d7b2a4feb19",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2100"
+      ]
     },
     {
       "id": "Azumatt-Build_Camera_Custom_Hammers_Edition-1.3.4",
@@ -264,7 +322,8 @@
         "packageUuid": "0797ba2b-bd05-4f03-b91b-74a19100e724",
         "versionUuid": "00001f9c-0000-4000-8000-000000001f9c",
         "backend": "Hexium"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "Therzie-Armory-1.5.0",
@@ -278,7 +337,11 @@
         "packageUuid": "f450c399-de6d-4115-8a35-5ae72e777ab2",
         "versionUuid": "e1d81b31-2cc3-4cd2-b97f-a56ee5555ba0",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "Therzie-TherzieLibrary-1.0.0"
+      ]
     },
     {
       "id": "TastyChickenLegs-AutomaticFuel-1.6.5",
@@ -292,7 +355,10 @@
         "packageUuid": "7f529cce-35ca-44ab-93e1-4bb9ba1b7dd4",
         "versionUuid": "f0971782-3a24-44ba-a015-9eab78d87a18",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2101"
+      ]
     },
     {
       "id": "Therzie-Wizardry-1.3.0",
@@ -306,7 +372,10 @@
         "packageUuid": "3b2c70d1-2719-4f49-a519-68942af062c9",
         "versionUuid": "4573a26b-9662-4445-9c4b-64b7937ca75c",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360"
+      ]
     },
     {
       "id": "MidnightMods-ImpactfulSkills-0.29.0",
@@ -320,7 +389,11 @@
         "packageUuid": "4b57f074-ff5d-47f0-b197-fa5310cafaed",
         "versionUuid": "0b19c872-8779-4072-8c61-0cb30156a9bc",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360",
+        "ValheimModding-Jotunn-2.30.3"
+      ]
     },
     {
       "id": "ontrigger-ValheimPerformanceOptimizations-2.5.3",
@@ -334,7 +407,8 @@
         "packageUuid": "5543686d-11ac-4745-a696-ee2b64fa3fb6",
         "versionUuid": "b38f5c52-c2c1-4512-ad7e-5ec78ff1190b",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "Azumatt-AzuCraftyBoxes-1.8.28",
@@ -348,7 +422,8 @@
         "packageUuid": "55122d54-5151-4763-9540-6e4e70db8c38",
         "versionUuid": "00002862-0000-4000-8000-000000002862",
         "backend": "Hexium"
-      }
+      },
+      "dependencies": []
     },
     {
       "id": "shudnal-ItemStacksItemWeights-1.1.1",
@@ -362,7 +437,12 @@
         "packageUuid": "ea3fc859-9c22-4c82-8ebb-e486c5fbf3e2",
         "versionUuid": "5996908f-fff5-47ed-8f2d-157f83b92b94",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350",
+        "shudnal-ConditionalConfigSync-1.0.5",
+        "ValheimModding-YamlDotNet-16.3.1"
+      ]
     },
     {
       "id": "Goldenrevolver-Quick_Stack_Store_Sort_Trash_Restock-1.4.16",
@@ -376,7 +456,10 @@
         "packageUuid": "db3f9b70-3fb0-4958-93cf-8db6cd85b45a",
         "versionUuid": "4059993f-2a47-4c6a-b9ad-af54133cf580",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350"
+      ]
     },
     {
       "id": "Muratovnik-Tolmach-0.14.0",
@@ -390,7 +473,11 @@
         "packageUuid": "63ccbfa5-fd00-4f07-982d-67d3d04829ce",
         "versionUuid": "d173dabd-8c8a-4f20-876c-07d7aa74388b",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2351",
+        "ValheimModding-JsonDotNET-13.0.4"
+      ]
     },
     {
       "id": "OdinPlus-QuickTeleport-2.1.0",
@@ -412,7 +499,10 @@
         "fileSize": 251593,
         "readme": "# Быстрые порталы\n\nQuickTeleport с полной загрузкой места назначения и коротким переходом.\r\n",
         "changelog": null
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350"
+      ]
     },
     {
       "id": "Advize-Spyglass-3.2.0",
@@ -434,7 +524,10 @@
         "fileSize": 370386,
         "readme": "# Подзорная труба\n\nТруба Advize с тремя уровнями приближения и русским описанием.\r\n",
         "changelog": null
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2350"
+      ]
     },
     {
       "id": "Therzie-TherzieLibrary-1.0.3",
@@ -448,7 +541,10 @@
         "packageUuid": "bf5dd268-7f85-462c-8f25-af7bacd62710",
         "versionUuid": "2db50450-a3fc-41e2-af49-79ddc69e57ef",
         "backend": "Thunderstore"
-      }
+      },
+      "dependencies": [
+        "denikson-BepInExPack_Valheim-5.4.2360"
+      ]
     }
   ],
   "files": [
