@@ -24,6 +24,13 @@ if (args is ["--update-test", var executable, var version])
     return;
 }
 
+if (args is ["--verify-pack", var packDirectory, var packTag, var manifestSha, var payloadSha])
+{
+    PackPublisher.VerifyDraft(packDirectory, packTag, manifestSha, payloadSha, CancellationToken.None);
+    Console.WriteLine($"Verified manifest and payload for {packTag}.");
+    return;
+}
+
 var cacheRoot = Path.Combine(Path.GetTempPath(), "vmru-check-" + Guid.NewGuid().ToString("N"));
 new PackChannel("pack-1.4.2-123456abcdef", ["pack-1.4.1-abcdef123456", "v1.4.0"]).Validate();
 Check(PackChannel.VersionOf("pack-1.4.2-123456abcdef") == "1.4.2" &&

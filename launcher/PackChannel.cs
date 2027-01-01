@@ -23,4 +23,4 @@ internal sealed record PackChannel(string Current, string[] History)
     internal static string VersionOf(string tag) => IsPackTag(tag) ? tag.Split('-')[1] : tag[1..];
 }
 
-internal sealed record PublishedPack(string Tag, string Notes, ReleaseInfo Release);
+internal sealed record PublishedPack(string Tag, string Notes, ReleaseInfo Release, string ManifestSha256);

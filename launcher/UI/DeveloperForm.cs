@@ -10,6 +10,7 @@ internal sealed class DeveloperForm : Form
     private readonly Button login = ButtonFor("Войти в GitHub");
     private readonly Button rollback = ButtonFor("Подготовить откат");
     private readonly Button publish = ButtonFor("Опубликовать на GitHub");
+    private readonly Button discard = ButtonFor("Сбросить сохранённую публикацию");
     private readonly Label status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, Padding = new(0, 7, 0, 0) };
     private readonly TextBox details = TextArea(readOnly: true);
     private readonly TextBox notes = TextArea(readOnly: false);
@@ -24,6 +25,7 @@ internal sealed class DeveloperForm : Form
     private PackSnapshot? snapshot;
     private PublishedPack? current;
     private PublishedPack? restore;
+    private PackPublication? pending;
     private bool busy;
     private string generatedNotes = "";
     private string[] changesForNotes = [];
@@ -68,7 +70,7 @@ internal sealed class DeveloperForm : Form
         var notesGroup = new GroupBox { Text = "Описание релиза на GitHub", Dock = DockStyle.Fill, Padding = new(8) };
         notesGroup.Controls.Add(notes);
         layout.Controls.Add(notesGroup, 0, 3);
-        layout.Controls.Add(Bar(publish, localRights), 0, 4);
+        layout.Controls.Add(Bar(publish, discard, localRights), 0, 4);
         layout.Controls.Add(status, 0, 5);
         Controls.Add(layout);
 
@@ -79,6 +81,7 @@ internal sealed class DeveloperForm : Form
         compare.Click += async (_, _) => await LoadSnapshotAsync();
         rollback.Click += async (_, _) => await PrepareRollbackAsync();
         publish.Click += async (_, _) => await PublishAsync();
+        discard.Click += async (_, _) => await DiscardAsync();
         login.Click += (_, _) =>
         {
             try
@@ -109,6 +112,8 @@ internal sealed class DeveloperForm : Form
 
     private async Task LoadAsync() => await WorkAsync(async () =>
     {
+        pending = publisher.Pending();
+        if (pending is not null) notes.Text = pending.Notes;
         status.Text = "Читаем профили Gale и канал сборок…";
         await RefreshHistoryAsync();
         using var db = new GaleDatabase(GameEnvironment.Database, readOnly: true);
@@ -116,7 +121,12 @@ internal sealed class DeveloperForm : Form
         profiles.Items.AddRange(names);
         if (active is not null && profiles.Items.Contains(active)) profiles.SelectedItem = active;
         else if (profiles.Items.Count > 0) profiles.SelectedIndex = 0;
-        status.Text = $"Опубликована сборка {current!.Release.Manifest.Version}. Закройте Gale и сравните профиль.";
+        if (pending is not null)
+        {
+            notes.Text = pending.Notes;
+            status.Text = $"Сохранена публикация сборки {PackChannel.VersionOf(pending.Tag)}. Её можно продолжить.";
+        }
+        else status.Text = $"Опубликована сборка {current!.Release.Manifest.Version}. Закройте Gale и сравните профиль.";
     });
 
     private async Task RefreshHistoryAsync()
@@ -184,35 +194,75 @@ internal sealed class DeveloperForm : Form
 
     private async Task PublishAsync()
     {
+        if (pending is PackPublication saved)
+        {
+            await RunPublicationAsync(() => publisher.ResumeAsync(saved.Tag, SetStatus, cancellation.Token));
+            return;
+        }
+
         if (current is not PublishedPack baseline) return;
         var reviewed = snapshot;
         var target = restore;
         var version = PackSnapshot.NextVersion(baseline.Release.Manifest.Version);
         var changelog = notes.Text.Trim();
-        var configs = addedConfigs.CheckedItems.Cast<PackConfig>().ToArray();
-        var selected = configs.Select(config => config.Path).ToHashSet(Storage.Paths);
+        var selected = addedConfigs.CheckedItems.Cast<PackConfig>().Select(config => config.Path).ToHashSet(Storage.Paths);
         var temporary = Path.Combine(Diagnostics.Root, "publisher", Guid.NewGuid().ToString("N"));
         if (MessageBox.Show(this, $"Опубликовать сборку {version} в quartz-lab/vm-ru-duo?",
             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
-        await WorkAsync(async () =>
+
+        await RunPublicationAsync(async () =>
         {
+            SetStatus("1/6 · Подготавливаем снимок проверенного состава сборки…");
             try
             {
-                var draft = await Task.Run(async () => target is null ? reviewed!.Build(selected, cancellation.Token) :
-                    await publisher.BuildRollbackAsync(baseline, target, temporary, cancellation.Token), cancellation.Token);
-                await Task.Run(() => PackPublisher.VerifyDraft(draft, cancellation.Token), cancellation.Token);
-                var released = await Task.Run(() => publisher.PublishAsync(baseline, draft, changelog, SetStatus,
-                    cancellation.Token), cancellation.Token);
-                ResetReview();
-                await RefreshHistoryAsync();
-                status.Text = $"Сборка {released.Release.Manifest.Version} опубликована. Игроки получат её при запуске игры.";
+                var draft = target is null ? reviewed!.Build(selected, cancellation.Token) :
+                    await publisher.BuildRollbackAsync(baseline, target, temporary, cancellation.Token);
+                return await publisher.PublishAsync(baseline, draft, changelog, SetStatus, cancellation.Token);
             }
             finally
             {
                 try { Storage.RemoveFolder(temporary); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Diagnostics.Warn(ex.Message); }
             }
+        });
+    }
+
+    private async Task RunPublicationAsync(Func<Task<PublishedPack>> run) => await WorkAsync(async () =>
+    {
+        PublishedPack released;
+        try { released = await Task.Run(run, cancellation.Token); }
+        finally
+        {
+            pending = publisher.Pending();
+            if (pending is not null) notes.Text = pending.Notes;
+        }
+
+        ResetReview();
+        current = released;
+        try { await RefreshHistoryAsync(); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or
+            OperationCanceledException or System.Text.Json.JsonException)
+        {
+            Diagnostics.Warn($"Не удалось обновить список отката: {ex.Message}");
+        }
+        status.Text = $"Сборка {released.Release.Manifest.Version} опубликована и доступна для скачивания.";
+    });
+
+    private async Task DiscardAsync()
+    {
+        if (pending is not PackPublication saved) return;
+        if (MessageBox.Show(this, $"Сбросить сохранённую попытку публикации {PackChannel.VersionOf(saved.Tag)}? " +
+            "Черновик или релиз, уже созданный на GitHub, сохранится.",
+            Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        await WorkAsync(async () =>
+        {
+            publisher.DiscardPending(saved.Tag);
+            pending = null;
+            ResetReview();
+            await RefreshHistoryAsync();
+            status.Text = "Сохранённая попытка сброшена. Сравните профиль или подготовьте откат.";
         });
     }
 
@@ -274,14 +324,19 @@ internal sealed class DeveloperForm : Form
 
     private void UpdateButtons()
     {
-        profiles.Enabled = history.Enabled = login.Enabled = review.Enabled = notes.Enabled = localRights.Enabled = !busy;
-        compare.Enabled = !busy && profiles.SelectedItem is not null;
-        rollback.Enabled = !busy && history.SelectedItem is not null;
-        preview.Enabled = !busy && addedConfigs.SelectedItem is not null;
+        var canReview = !busy && pending is null;
+        login.Enabled = !busy;
+        profiles.Enabled = history.Enabled = review.Enabled = notes.Enabled = localRights.Enabled = canReview;
+        compare.Enabled = canReview && profiles.SelectedItem is not null;
+        rollback.Enabled = canReview && history.SelectedItem is not null;
+        preview.Enabled = canReview && addedConfigs.SelectedItem is not null;
+        discard.Visible = pending is not null;
+        discard.Enabled = !busy;
+        publish.Text = pending is null ? "Опубликовать на GitHub" : "Продолжить публикацию";
         var changed = snapshot is not null && (snapshot.ModChanges.Length > 0 || snapshot.FileChanges.Length > 0 ||
             snapshot.Configs.Any(config => config.IncludeByDefault) || addedConfigs.CheckedItems.Count > 0);
-        publish.Enabled = !busy && (restore is not null || changed && (!snapshot!.LocalFilesChanged || localRights.Checked)) &&
-            !string.IsNullOrWhiteSpace(notes.Text);
+        publish.Enabled = !busy && (pending is not null || !string.IsNullOrWhiteSpace(notes.Text) &&
+            (restore is not null || changed && (!snapshot!.LocalFilesChanged || localRights.Checked)));
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

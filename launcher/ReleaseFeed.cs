@@ -121,7 +121,8 @@ internal sealed class ReleaseFeed
         using var document = await GetReleaseAsync(tag, cancel);
         var release = document.RootElement;
         tag = release.GetProperty("tag_name").GetString()!;
-        var path = await CachedAsync(Asset(release, tag, "manifest.json"), cancel);
+        var manifestAsset = Asset(release, tag, "manifest.json");
+        var path = await CachedAsync(manifestAsset, cancel);
         using var file = File.OpenRead(path);
         var manifest = Storage.Read<Manifest>(file);
         Storage.Validate(manifest);
@@ -139,7 +140,7 @@ internal sealed class ReleaseFeed
             version = Version.Parse(File.ReadAllText(versionPath).Trim());
         }
         var notes = release.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
-        return new(tag, notes, new(manifest, payload, launcher, version, null, null));
+        return new(tag, notes, new(manifest, payload, launcher, version, null, null), manifestAsset.Sha256);
     }
 
     private static async Task<JsonDocument> GetReleaseAsync(string? requestedTag, CancellationToken cancel)
